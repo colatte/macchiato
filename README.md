@@ -20,6 +20,16 @@ se cria o acesso.
 | `MACCHIATO_DATA`           | `apps/review/.data`         | pasta dos dados, fora do git                                                                       |
 | `MACCHIATO_ADDRESS_HEADER` | obrigatória no `pnpm start` | cabeçalho em que a hospedagem informa o endereço de quem chama; `nenhum` se não há proxy na frente |
 
+## Publicar
+
+Cada commit na `main` que passa no CI vira a imagem `ghcr.io/colatte/macchiato`, com as etiquetas
+`latest` e o hash do commit. O servidor só baixa e roda, com o `compose.yaml`:
+
+- O `compose.yaml` conta com um Traefik na frente, sem outro proxy antes dele. É o Traefik que
+  escreve o `x-real-ip`; com uma CDN no caminho, todos chegariam com o endereço dela.
+- Para voltar a uma versão, `MACCHIATO_VERSION` com o hash do commit.
+- Os dados ficam no volume `dados`. Rode uma cópia só, e nunca suba a nova antes de parar a antiga.
+
 ## O que saber
 
 - O acesso ao painel é um só. Senha perdida: apague `account.json` da pasta de dados e reinicie; os

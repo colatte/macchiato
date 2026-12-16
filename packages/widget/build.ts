@@ -3,10 +3,9 @@ import { fileURLToPath } from "node:url";
 
 import { build, context, type BuildOptions } from "esbuild";
 
-const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+import { fontFile, widgetFile } from "./paths.ts";
 
-export const widgetFile = at("./dist/widget.js");
-export const fontFile = at("./dist/font.woff2");
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 function copyFont() {
 	mkdirSync(at("./dist"), { recursive: true });

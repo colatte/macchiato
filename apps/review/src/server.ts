@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
-import { scriptFile, styleFile } from "@repo/panel/build";
-import { fontFile, widgetFile } from "@repo/widget/build";
+import { scriptFile, styleFile } from "@repo/panel/paths";
+import { fontFile, widgetFile } from "@repo/widget/paths";
 
 import { openAccount } from "./account.ts";
 import { openAsset } from "./asset.ts";

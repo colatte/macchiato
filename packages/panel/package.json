@@ -5,7 +5,8 @@
 	"type": "module",
 	"exports": {
 		"./types": "./src/types.ts",
-		"./build": "./build.ts"
+		"./build": "./build.ts",
+		"./paths": "./paths.ts"
 	},
 	"scripts": {
 		"build": "node build.ts",

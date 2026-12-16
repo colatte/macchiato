@@ -1,0 +1,18 @@
+services:
+    macchiato:
+        image: ghcr.io/colatte/macchiato:${MACCHIATO_VERSION:-latest}
+        pull_policy: always
+        restart: unless-stopped
+        environment:
+            # O Traefik sobrescreve este cabeçalho: quem chama não consegue inventar o endereço.
+            MACCHIATO_ADDRESS_HEADER: x-real-ip
+        expose:
+            - 4300
+        volumes:
+            - dados:/data
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+
+volumes:
+    dados:

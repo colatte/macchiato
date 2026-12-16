@@ -2,10 +2,9 @@ import { fileURLToPath } from "node:url";
 
 import { build, context, type BuildOptions } from "esbuild";
 
-const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+import { scriptFile } from "./paths.ts";
 
-export const scriptFile = at("./dist/panel.js");
-export const styleFile = at("./dist/panel.css");
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 const options: BuildOptions = {
 	entryPoints: [at("./src/main.tsx")],

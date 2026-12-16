@@ -31,6 +31,10 @@ if (renewed.length > 0) {
 	);
 }
 
+// Num contêiner o processo é o primeiro, e o primeiro ignora o pedido de desligar se não o tratar.
+// Sair na hora não perde nada: cada gravação termina antes da resposta.
+process.on("SIGTERM", () => process.exit(0));
+
 createServer(panel).listen(port, "0.0.0.0", () => {
 	console.info(`Macchiato na porta ${port}`);
 	const code = account.code();

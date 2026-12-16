@@ -9,6 +9,7 @@
 		"./in-order": "./src/in-order.ts",
 		"./memory": "./src/memory.ts",
 		"./build": "./build.ts",
+		"./paths": "./paths.ts",
 		"./pieces.css": "./src/pieces.css",
 		"./ui/*": "./src/ui/*"
 	},
