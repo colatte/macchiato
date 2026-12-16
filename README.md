@@ -31,6 +31,23 @@ Cada commit na `main` que passa no CI vira a imagem `ghcr.io/colatte/macchiato`,
 - Para voltar a uma versão, `MACCHIATO_VERSION` com o hash do commit.
 - Os dados ficam no volume `dados`. Rode uma cópia só, e nunca suba a nova antes de parar a antiga.
 
+### Backup
+
+Com o servidor no ar, na pasta do `compose.yaml`:
+
+```bash
+docker compose exec -T macchiato tar -C /data -cz . > macchiato.tgz
+```
+
+A cópia leva as chaves dos links e o resumo da senha: guarde fora do servidor e longe de quem não
+deve ler. Para voltar a ela, o que está no volume é apagado:
+
+```bash
+docker compose stop
+docker compose run --rm -T macchiato sh -c 'rm -rf /data/* && tar -C /data -xz' < macchiato.tgz
+docker compose up --detach --wait
+```
+
 ## O que saber
 
 - O acesso ao painel é um só. Senha perdida: apague `account.json` da pasta de dados e reinicie; os
