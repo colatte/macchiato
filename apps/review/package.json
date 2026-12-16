@@ -1,0 +1,22 @@
+{
+	"name": "review",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "node src/dev.ts",
+		"start": "node src/main.ts",
+		"test": "vitest run",
+		"type-check": "tsc"
+	},
+	"dependencies": {
+		"@repo/panel": "workspace:*",
+		"@repo/widget": "workspace:*",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

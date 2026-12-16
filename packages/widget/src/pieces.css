@@ -1,0 +1,566 @@
+/* Peças do widget e do painel: cores, botões, campo e conversa. */
+
+/* Antes de tudo: zera o que o site passaria para dentro do widget, inclusive a fonte. */
+:host {
+	all: initial;
+}
+
+:host,
+:root {
+	/* Preto, branco e cinza. O âmbar é só para o que pede atenção, e só como fundo: em linha fina
+	   ele some no branco. */
+	--ink: #111;
+	--ink-hover: #2e2e2e;
+	--ink-2: #404040;
+	--muted: #6b6b6b;
+	--card: #fff;
+	--milk: #fafafa;
+	--fill: #f4f4f4;
+	--track: #f0f0f0;
+	--avatar: #ececec;
+	--line: #ebebeb;
+	--line-strong: #dcdcdc;
+	--accent: #ffb224;
+	--on-accent: #111;
+	--primary: var(--ink);
+	--primary-hover: var(--ink-hover);
+	--on-primary: #fff;
+	--halo: rgb(0 0 0 / 0.07);
+	--note: #fff4dc;
+	--note-ink: #7a4b00;
+	--green: #1a7f45;
+	--red: #cf2a20;
+	--shade: 0 0 0;
+
+	--out: cubic-bezier(0.22, 1, 0.36, 1);
+	--in: cubic-bezier(0.5, 0, 0.9, 0.5);
+	--spring: cubic-bezier(0.34, 1.5, 0.64, 1);
+
+	--lift: 0 1px 2px rgb(var(--shade) / 0.06);
+	--float:
+		0 0 0 1px rgb(var(--shade) / 0.06), 0 2px 4px rgb(var(--shade) / 0.04),
+		0 24px 60px -16px rgb(var(--shade) / 0.28);
+
+	color: var(--ink);
+	font:
+		400 14px/1.5 Macchiato,
+		system-ui,
+		sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+button,
+input,
+textarea {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	touch-action: manipulation;
+}
+
+button {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+h2,
+h3,
+p,
+ol {
+	margin: 0;
+	padding: 0;
+	font: inherit;
+	list-style: none;
+}
+
+svg {
+	flex: none;
+}
+
+:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
+
+.slot {
+	display: contents;
+}
+
+/* Peças */
+
+.button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 12px;
+	border-radius: 9px;
+	background: var(--card);
+	box-shadow:
+		inset 0 0 0 1px var(--line-strong),
+		var(--lift);
+	font-size: 13.5px;
+	font-weight: 550;
+	white-space: nowrap;
+	transition:
+		background 0.15s,
+		box-shadow 0.15s,
+		transform 0.15s var(--out);
+}
+
+.button:active {
+	transform: scale(0.97);
+}
+
+.button.primary {
+	position: relative;
+	padding: 0 14px;
+	background: var(--primary);
+	box-shadow:
+		inset 0 1px 0 rgb(255 255 255 / 0.12),
+		0 1px 2px rgb(var(--shade) / 0.3);
+	color: var(--on-primary);
+}
+
+.button.quiet {
+	background: none;
+	box-shadow: none;
+	color: var(--muted);
+}
+
+.button.danger {
+	color: var(--red);
+}
+
+.button.resolve svg {
+	margin-left: -2px;
+	color: var(--green);
+}
+
+.button[data-sending="true"] {
+	color: transparent;
+	pointer-events: none;
+}
+
+.button[data-sending="true"]::after {
+	position: absolute;
+	width: 15px;
+	height: 15px;
+	border: 2px solid rgb(from var(--on-primary) r g b / 0.35);
+	border-top-color: var(--on-primary);
+	border-radius: 50%;
+	content: "";
+	animation: spin 0.7s linear infinite;
+}
+
+.icon {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 9px;
+	color: var(--muted);
+	transition:
+		background 0.15s,
+		color 0.15s,
+		transform 0.15s var(--out);
+}
+
+.icon:active {
+	transform: scale(0.92);
+}
+
+.avatar {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	background: var(--avatar);
+	color: var(--ink-2);
+}
+
+/* O mesmo desenho do pin: é por ele que se liga a conversa ao ponto. */
+.number {
+	display: grid;
+	flex: none;
+	place-items: center;
+	min-width: 22px;
+	height: 22px;
+	border-radius: 50% 50% 50% 4px;
+	background: var(--ink);
+	color: var(--card);
+	font-size: 11px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	transition:
+		background 0.2s,
+		color 0.2s;
+}
+
+.by {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.by b {
+	overflow: hidden;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Só a resposta escrita no painel leva a marca: o nome qualquer um escolhe. */
+.team {
+	flex: none;
+	padding: 0 7px;
+	border-radius: 9px;
+	background: var(--fill);
+	color: var(--ink-2);
+	font-size: 11px;
+	font-weight: 550;
+	line-height: 18px;
+}
+
+.by time {
+	flex: none;
+	color: var(--muted);
+	font-size: 12.5px;
+}
+
+.by .number {
+	margin-left: auto;
+}
+
+.text {
+	overflow-wrap: anywhere;
+	color: var(--ink-2);
+}
+
+/* Escrever */
+
+.field {
+	border-radius: 11px;
+	background: var(--card);
+	box-shadow:
+		inset 0 0 0 1px var(--line-strong),
+		var(--lift);
+	transition: box-shadow 0.18s;
+}
+
+.field:focus-within {
+	box-shadow:
+		inset 0 0 0 1px var(--ink),
+		0 0 0 4px var(--halo);
+}
+
+/* Quem mostra o foco é o contorno do campo inteiro. */
+.field :is(textarea, input) {
+	display: block;
+	width: 100%;
+	outline: 0;
+}
+
+.field textarea {
+	overflow-y: auto;
+	min-height: 64px;
+	max-height: 200px;
+	padding: 10px 13px;
+	resize: none;
+}
+
+.field input {
+	width: calc(100% - 26px);
+	height: 38px;
+	margin: 0 13px;
+	border-top: 1px solid var(--line);
+}
+
+::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+
+.foot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 10px;
+}
+
+.who {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	height: 32px;
+	margin-right: auto;
+	margin-left: -4px;
+	padding: 0 8px 0 4px;
+	border-radius: 9px;
+	color: var(--muted);
+	font-size: 13px;
+	transition: background 0.15s;
+}
+
+.who span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.who .avatar {
+	width: 22px;
+	height: 22px;
+	font-size: 9px;
+}
+
+.failure {
+	padding: 8px 2px 0;
+	color: var(--red);
+	font-size: 13px;
+}
+
+.answer > .failure {
+	padding: 0 2px 10px;
+}
+
+.messages {
+	display: grid;
+	gap: 16px;
+	padding: 16px;
+}
+
+.messages li {
+	display: grid;
+	gap: 4px;
+	animation: rise 0.35s var(--out) backwards;
+}
+
+.messages .text {
+	padding-left: 32px;
+	white-space: pre-wrap;
+}
+
+.warning {
+	margin: 14px 16px 0;
+	padding: 10px 12px;
+	border-radius: 10px;
+	background: var(--note);
+	color: var(--note-ink);
+	font-size: 13px;
+}
+
+.warning q {
+	display: -webkit-box;
+	overflow: hidden;
+	margin-top: 2px;
+	opacity: 0.8;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.answer {
+	padding: 14px 16px 16px;
+	border-top: 1px solid var(--line);
+	background: var(--milk);
+}
+
+/* Abre e fecha na altura do conteúdo, sem medir nada. */
+.collapse {
+	display: grid;
+	grid-template-rows: 1fr;
+}
+
+.collapse > div {
+	min-width: 0;
+	min-height: 0;
+}
+
+[data-leaving] > .collapse {
+	animation: fold 0.28s var(--out) forwards;
+}
+
+[data-leaving] > .collapse > div {
+	overflow: hidden;
+}
+
+.details {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 14px;
+	color: var(--muted);
+	font-size: 12.5px;
+}
+
+.details > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.details svg {
+	opacity: 0.75;
+}
+
+.details .tag {
+	padding: 0 8px;
+	border-radius: 10px;
+	background: var(--note);
+	color: var(--note-ink);
+	font-size: 11.5px;
+	font-weight: 550;
+	line-height: 20px;
+}
+
+.empty {
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	padding: 72px 32px;
+	color: var(--muted);
+	text-align: center;
+	animation: rise 0.42s var(--out);
+}
+
+.empty b {
+	margin-top: 10px;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+@keyframes unfold {
+	from {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+
+@keyframes fold {
+	to {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+
+@keyframes pop {
+	from {
+		opacity: 0;
+		transform: scale(0.94) translateY(4px);
+	}
+}
+
+@keyframes unpop {
+	to {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes unfade {
+	to {
+		opacity: 0;
+	}
+}
+
+@keyframes spin {
+	to {
+		rotate: 360deg;
+	}
+}
+
+@media (hover: hover) {
+	.button:hover,
+	button.who:hover,
+	.icon:hover {
+		background: var(--fill);
+	}
+	.icon:hover {
+		color: var(--ink);
+	}
+	.button.primary:hover {
+		background: var(--primary-hover);
+	}
+}
+
+/* No dedo a área de toque cresce para 44px; o desenho quase não muda. */
+@media (max-width: 640px), (pointer: coarse) {
+	:host,
+	:root {
+		font-size: 15px;
+	}
+	/* Abaixo de 16px o iPhone amplia a página ao focar o campo. */
+	.field textarea,
+	.field input {
+		font-size: 16px;
+	}
+	.button {
+		height: 40px;
+		padding: 0 14px;
+		font-size: 15px;
+	}
+	.button.primary {
+		padding: 0 16px;
+	}
+	.icon {
+		width: 40px;
+		height: 40px;
+	}
+	.who {
+		height: 40px;
+	}
+	.field input {
+		height: 44px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

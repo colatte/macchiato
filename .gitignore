@@ -1,0 +1,12 @@
+node_modules
+dist/
+coverage
+*.tsbuildinfo
+
+# comentários gravados pelo servidor de revisão
+.data/
+
+# misc
+.DS_Store
+.env
+.env.local

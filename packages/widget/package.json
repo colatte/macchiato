@@ -1,0 +1,32 @@
+{
+	"name": "@repo/widget",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./types": "./src/types.ts",
+		"./limits": "./src/limits.ts",
+		"./in-order": "./src/in-order.ts",
+		"./memory": "./src/memory.ts",
+		"./build": "./build.ts",
+		"./pieces.css": "./src/pieces.css",
+		"./ui/*": "./src/ui/*"
+	},
+	"scripts": {
+		"build": "node build.ts",
+		"test": "vitest run",
+		"type-check": "tsc"
+	},
+	"dependencies": {
+		"@fontsource-variable/geist": "^5.3.1",
+		"lucide-preact": "^1.92.0",
+		"preact": "^10.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"esbuild": ">=0.25.0",
+		"happy-dom": "^21.0.4",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

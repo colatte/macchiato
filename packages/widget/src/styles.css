@@ -1,0 +1,911 @@
+:host {
+	position: absolute !important;
+	inset: 0 auto auto 0 !important;
+	width: 0 !important;
+	height: 0 !important;
+	z-index: 2147483647 !important;
+}
+
+/* Pins */
+
+.layer {
+	position: absolute;
+	top: 0;
+	left: 0;
+	overflow: clip;
+	pointer-events: none;
+}
+
+.layer > * {
+	pointer-events: auto;
+}
+
+/* A gota: a ponta de baixo, à esquerda, é o lugar marcado. */
+.pin {
+	position: absolute;
+	width: 44px;
+	height: 44px;
+	translate: 0 -100%;
+	transform-origin: 0 100%;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	animation: drop 0.5s var(--spring) backwards;
+}
+
+.pin span {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border: 2px solid #fff;
+	border-radius: 50% 50% 50% 4px;
+	background: var(--ink);
+	box-shadow:
+		0 0 0 0.5px rgb(var(--shade) / 0.2),
+		0 6px 16px -2px rgb(var(--shade) / 0.35);
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	transform-origin: 0 100%;
+	transition:
+		background 0.2s,
+		scale 0.3s var(--spring);
+}
+
+/* Macchiato é "marcado": a mancha que se abre quando a gota cai. */
+.pin::before {
+	position: absolute;
+	bottom: -22px;
+	left: -22px;
+	width: 44px;
+	height: 44px;
+	border: 2px solid var(--accent);
+	border-radius: 50%;
+	content: "";
+	opacity: 0;
+	pointer-events: none;
+	animation: stain 0.7s 0.14s var(--out);
+}
+
+.pin[data-open="true"] {
+	z-index: 1;
+}
+
+.pin[data-open="true"] span,
+.pin.draft span {
+	background: var(--accent);
+	color: var(--on-accent);
+	scale: 1.14;
+}
+
+.pin[data-maybe="true"] span {
+	border-style: dashed;
+}
+
+.pin[data-resolved="true"] span {
+	background: var(--muted);
+	color: #fff;
+}
+
+.pin:active span {
+	scale: 1.04;
+}
+
+.pin.draft {
+	cursor: grab;
+	touch-action: none;
+}
+
+.pin.draft:active {
+	cursor: grabbing;
+}
+
+.pin.draft span::after {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--on-accent);
+	content: "";
+}
+
+.pin small,
+.cursor-tip span,
+.tip {
+	padding: 6px 10px;
+	border-radius: 8px;
+	background: var(--ink);
+	box-shadow: 0 6px 16px -4px rgb(var(--shade) / 0.35);
+	color: #fff;
+	font-size: 12.5px;
+	font-weight: 500;
+	line-height: 18px;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.pin small {
+	position: absolute;
+	bottom: 46px;
+	left: 16px;
+	opacity: 0;
+	translate: -50%;
+	animation: hint 3.6s 0.5s var(--out);
+}
+
+.pin.draft:active small {
+	visibility: hidden;
+}
+
+/* Marcação */
+
+.box {
+	position: fixed;
+	top: 0;
+	left: 0;
+	border-radius: 6px;
+	background: rgb(255 178 36 / 0.12);
+	/* Preto com branco em volta: aparece em site claro e em site escuro. */
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+	box-shadow: 0 0 0 6px #fff;
+	pointer-events: none;
+	transition:
+		transform 0.16s var(--out),
+		width 0.16s var(--out),
+		height 0.16s var(--out);
+}
+
+/* Moldura: avisa que a página está em modo de marcar. */
+.frame {
+	position: fixed;
+	inset: 0;
+	box-shadow:
+		inset 0 0 0 3px var(--ink),
+		inset 0 0 0 5px #fff;
+	pointer-events: none;
+	animation: fade 0.2s ease-out;
+}
+
+.cursor-tip {
+	position: fixed;
+	top: 0;
+	left: 0;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s;
+}
+
+.cursor-tip span {
+	position: absolute;
+	bottom: 14px;
+	left: 0;
+	translate: -50%;
+}
+
+/* Balão */
+
+.panel {
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+}
+
+.panel:focus-visible {
+	outline: 0;
+}
+
+.popover {
+	position: absolute;
+	width: 348px;
+	max-height: min(560px, calc(100vh - 24px));
+	border-radius: 16px;
+	box-shadow: var(--float);
+	transform-origin: 0 38px;
+	animation: pop 0.34s var(--out);
+}
+
+.popover[data-side="left"] {
+	transform-origin: 100% 38px;
+}
+
+/* Conversa de um ponto que não existe mais: sem pin para ficar ao lado. */
+.popover.loose {
+	position: fixed;
+	right: 84px;
+	bottom: 16px;
+}
+
+:host([data-rail="left"]) .popover.loose {
+	right: auto;
+	left: 84px;
+}
+
+/* Escrever um comentário novo: o balão inteiro é o campo. */
+.compose {
+	padding: 6px;
+}
+
+.compose .field,
+.compose .field:focus-within {
+	background: none;
+	box-shadow: none;
+}
+
+.compose textarea {
+	min-height: 84px;
+	padding: 10px 12px;
+	font-size: 15px;
+}
+
+.compose .field input {
+	margin: 0 12px;
+	width: calc(100% - 24px);
+}
+
+.compose .foot {
+	padding: 8px 6px 6px 12px;
+	border-top: 1px solid var(--line);
+}
+
+.compose .failure {
+	padding: 0 12px 10px;
+}
+
+.panel:has(.compose) {
+	box-shadow:
+		0 0 0 1.5px var(--ink),
+		0 0 0 5px var(--halo),
+		0 24px 60px -16px rgb(var(--shade) / 0.3);
+}
+
+.bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 10px 10px 16px;
+}
+
+.bar h2 {
+	flex: 1;
+	font-size: 14px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.panel .bar {
+	border-bottom: 1px solid var(--line);
+}
+
+.scroll {
+	position: relative;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	scrollbar-color: var(--line-strong) transparent;
+}
+
+.popover .answer {
+	border-radius: 0 0 16px 16px;
+}
+
+/* Lista */
+
+.list {
+	position: fixed;
+	inset: 0 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	width: var(--width);
+	outline: none;
+	background: var(--milk);
+	box-shadow:
+		0 0 0 1px rgb(var(--shade) / 0.07),
+		-24px 0 60px -20px rgb(var(--shade) / 0.22);
+	--from: 100%;
+	animation: slide 0.44s var(--out);
+}
+
+:host([data-rail="left"]) .list {
+	inset: 0 auto 0 0;
+	box-shadow:
+		0 0 0 1px rgb(var(--shade) / 0.07),
+		24px 0 60px -20px rgb(var(--shade) / 0.22);
+	--from: -100%;
+}
+
+.list .bar {
+	padding: 18px 14px 14px 20px;
+}
+
+.list .bar h2 {
+	font-size: 18px;
+	letter-spacing: -0.02em;
+}
+
+.tabs {
+	position: relative;
+	display: grid;
+	flex: none;
+	grid-template-columns: 1fr 1fr;
+	margin: 0 16px 4px;
+	padding: 3px;
+	border-radius: 11px;
+	background: var(--track);
+}
+
+.tabs::before {
+	position: absolute;
+	top: 3px;
+	bottom: 3px;
+	left: 3px;
+	width: calc(50% - 3px);
+	border-radius: 8px;
+	background: #fff;
+	box-shadow:
+		0 0 0 0.5px rgb(var(--shade) / 0.08),
+		0 1px 3px rgb(var(--shade) / 0.12);
+	content: "";
+	transition: transform 0.35s var(--out);
+}
+
+.tabs[data-second="true"]::before {
+	transform: translateX(100%);
+}
+
+.tabs button {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 32px;
+	border-radius: 8px;
+	color: var(--muted);
+	font-size: 13.5px;
+	font-weight: 550;
+	transition: color 0.2s;
+}
+
+.tabs [aria-pressed="true"] {
+	color: var(--ink);
+}
+
+.tabs span,
+.fold span {
+	min-width: 20px;
+	padding: 0 6px;
+	border-radius: 10px;
+	background: rgb(var(--shade) / 0.07);
+	font-size: 11.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 20px;
+	text-align: center;
+}
+
+.list .scroll {
+	flex: 1;
+	padding: 6px 16px 24px;
+	/* Ao rolar, o cartão se desfaz debaixo das abas em vez de ser cortado. */
+	-webkit-mask: linear-gradient(transparent, #000 14px);
+	mask: linear-gradient(transparent, #000 14px);
+}
+
+.card {
+	margin: 10px 0 0;
+	border-radius: 14px;
+	background: #fff;
+	box-shadow:
+		0 0 0 1px var(--line),
+		var(--lift);
+	animation: rise 0.42s calc(var(--i) * 35ms + 60ms) var(--out) backwards;
+	transition: box-shadow 0.25s;
+}
+
+.card[data-open="true"] {
+	box-shadow:
+		0 0 0 1.5px var(--ink),
+		0 12px 32px -12px rgb(var(--shade) / 0.2);
+}
+
+.card[data-open="true"] .number,
+.panel .number {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.card[data-resolved="true"] .number {
+	background: var(--muted);
+	color: #fff;
+}
+
+.summary {
+	display: grid;
+	gap: 8px;
+	width: 100%;
+	padding: 14px 16px;
+	border-radius: 14px;
+}
+
+.summary .text {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+.card[data-open="true"] .summary .text {
+	display: block;
+	white-space: pre-wrap;
+}
+
+.card .collapse {
+	animation: unfold 0.36s var(--out);
+}
+
+.card .collapse > div {
+	overflow: hidden;
+	border-radius: 0 0 14px 14px;
+}
+
+/* O cartão aberto já tem o contorno forte; outro por dentro brigaria com ele. */
+.card .field:focus-within {
+	box-shadow:
+		inset 0 0 0 1px rgb(var(--shade) / 0.45),
+		0 0 0 4px rgb(var(--shade) / 0.06);
+}
+
+.card .messages {
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+
+.card .warning {
+	margin: 0 16px 14px;
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	margin-top: 18px;
+	padding: 6px 4px;
+	border-radius: 8px;
+	color: var(--muted);
+	font-size: 13px;
+	font-weight: 550;
+}
+
+.fold svg {
+	margin-left: auto;
+	transition: rotate 0.3s var(--out);
+}
+
+.fold[aria-expanded="true"] svg {
+	rotate: 180deg;
+}
+
+.list h3 {
+	overflow: hidden;
+	padding: 12px 4px 0;
+	color: var(--muted);
+	font-size: 12.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.scrim {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	background: rgb(var(--shade) / 0.32);
+	animation: fade 0.3s ease-out;
+}
+
+/* Barra lateral e, no celular, a pílula */
+
+.rail,
+.dock {
+	position: fixed;
+	background: var(--ink);
+	box-shadow:
+		0 0 0 1px rgb(255 255 255 / 0.12),
+		0 16px 40px -10px rgb(var(--shade) / 0.45);
+	color: #fff;
+}
+
+.rail {
+	top: clamp(90px, calc(var(--y) * 100%), 100% - 90px);
+	left: calc(100% - 68px);
+	display: grid;
+	gap: 4px;
+	width: 52px;
+	padding: 6px 6px 0;
+	border-radius: 17px;
+	translate: 0 -50%;
+	--from: 84px;
+	transition: left 0.45s var(--out);
+	animation: slide 0.4s var(--out);
+}
+
+:host([data-rail="left"]) .rail {
+	left: 16px;
+	--from: -84px;
+}
+
+.tool {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 11px;
+	transition:
+		background 0.15s,
+		transform 0.15s var(--out);
+}
+
+.tool:active {
+	transform: scale(0.94);
+}
+
+.tool.main {
+	background: #fff;
+	color: var(--ink);
+}
+
+.badge {
+	position: absolute;
+	top: 2px;
+	right: 1px;
+	min-width: 16px;
+	padding: 0 4px;
+	border-radius: 8px;
+	background: var(--accent);
+	box-shadow: 0 0 0 2px var(--ink);
+	color: var(--on-accent);
+	font-size: 10px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+	line-height: 16px;
+	text-align: center;
+}
+
+.tip {
+	position: absolute;
+	top: 50%;
+	right: calc(100% + 16px);
+	opacity: 0;
+	transform: translateX(4px);
+	translate: 0 -50%;
+	transition:
+		opacity 0.12s,
+		transform 0.25s var(--out);
+}
+
+:host([data-rail="left"]) .tip {
+	right: auto;
+	left: calc(100% + 16px);
+	transform: translateX(-4px);
+}
+
+.tool:focus-visible .tip {
+	opacity: 1;
+	transform: none;
+}
+
+/* Com o aviso aberto ao lado, a dica só cobriria. */
+.rail:has(.welcome) .tip {
+	display: none;
+}
+
+.grip {
+	display: grid;
+	place-items: center;
+	height: 24px;
+	margin-top: -2px;
+	border-radius: 8px;
+	color: rgb(255 255 255 / 0.5);
+	cursor: grab;
+	touch-action: none;
+	transition: color 0.15s;
+}
+
+.grip:active {
+	cursor: grabbing;
+}
+
+.rail > :focus-visible,
+.dock > :focus-visible {
+	outline-color: #fff;
+}
+
+.dock {
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 5px;
+	border-radius: 16px;
+	animation: lift 0.4s var(--out);
+}
+
+.dock .main,
+.dock .count {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 42px;
+	border-radius: 11px;
+	font-size: 15px;
+	font-weight: 550;
+	transition: transform 0.15s var(--out);
+}
+
+.dock .main {
+	padding: 0 16px 0 13px;
+	background: #fff;
+	color: var(--ink);
+}
+
+.dock .count {
+	padding: 0 14px 0 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.dock > button:active {
+	transform: scale(0.96);
+}
+
+.dock.placing {
+	right: 50%;
+	width: max-content;
+	max-width: calc(100vw - 32px);
+	padding-left: 18px;
+	font-weight: 500;
+	translate: 50%;
+}
+
+.dock.placing .icon {
+	width: 40px;
+	height: 40px;
+	color: inherit;
+}
+
+.welcome,
+.unavailable {
+	display: flex;
+	gap: 6px;
+	width: min(290px, calc(100vw - 32px));
+	padding: 14px 10px 14px 18px;
+	border-radius: 14px;
+	background: #fff;
+	box-shadow: var(--float);
+	color: var(--ink);
+	animation: pop 0.4s 0.3s var(--out) backwards;
+}
+
+.welcome {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 10px);
+	transform-origin: 100% 100%;
+}
+
+.unavailable {
+	position: fixed;
+	right: max(16px, env(safe-area-inset-right));
+	bottom: max(16px, env(safe-area-inset-bottom));
+	transform-origin: 100% 100%;
+}
+
+.rail .welcome {
+	top: 0;
+	right: calc(100% + 12px);
+	bottom: auto;
+	width: 270px;
+	transform-origin: 100% 24px;
+}
+
+:host([data-rail="left"]) .rail .welcome {
+	right: auto;
+	left: calc(100% + 12px);
+	transform-origin: 0 24px;
+}
+
+.welcome .icon,
+.unavailable .icon {
+	margin-top: -6px;
+}
+
+/* Gaveta do celular */
+
+.sheet {
+	position: fixed;
+	right: 0;
+	left: 0;
+	z-index: 1;
+	max-height: calc(var(--visible-height, 100vh) * 0.68);
+	box-shadow: 0 -16px 48px -12px rgb(var(--shade) / 0.3);
+	--from-y: 100%;
+	animation: climb 0.42s var(--out);
+}
+
+.dock-bottom {
+	bottom: var(--keyboard, 0);
+	padding-bottom: env(safe-area-inset-bottom);
+	border-radius: 20px 20px 0 0;
+}
+
+.dock-top {
+	top: var(--visible-top, 0);
+	padding-top: env(safe-area-inset-top);
+	border-radius: 0 0 20px 20px;
+	--from-y: -100%;
+}
+
+/* Saídas: mais curtas que as entradas, para nunca atrasar quem clicou. */
+
+[data-leaving] > .popover,
+[data-leaving] > .welcome {
+	animation: unpop 0.14s var(--in) forwards;
+}
+
+[data-leaving] > .sheet {
+	animation: descend 0.22s var(--in) forwards;
+}
+
+[data-leaving] > .list,
+[data-leaving] > .rail {
+	animation: unslide 0.22s var(--in) forwards;
+}
+
+[data-leaving] > .dock {
+	animation: unlift 0.16s var(--in) forwards;
+}
+
+[data-leaving] > .frame,
+[data-leaving] > .scrim {
+	animation: unfade 0.2s ease-in forwards;
+}
+
+@keyframes drop {
+	from {
+		opacity: 0;
+		transform: translateY(-18px) scale(0.6);
+	}
+}
+
+@keyframes stain {
+	from {
+		opacity: 0.8;
+		transform: scale(0.2);
+	}
+	to {
+		opacity: 0;
+		transform: scale(1.5);
+	}
+}
+
+@keyframes hint {
+	0% {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+	10%,
+	85% {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes slide {
+	from {
+		transform: translateX(var(--from));
+	}
+}
+
+@keyframes unslide {
+	to {
+		transform: translateX(var(--from));
+	}
+}
+
+@keyframes climb {
+	from {
+		transform: translateY(var(--from-y));
+	}
+}
+
+@keyframes descend {
+	to {
+		transform: translateY(var(--from-y));
+	}
+}
+
+@keyframes lift {
+	from {
+		opacity: 0;
+		transform: translateY(20px) scale(0.96);
+	}
+}
+
+@keyframes unlift {
+	to {
+		opacity: 0;
+		transform: translateY(12px) scale(0.98);
+	}
+}
+
+@media (hover: hover) {
+	.pin:hover span {
+		scale: 1.14;
+	}
+	.card:not([data-open="true"]):hover {
+		box-shadow:
+			0 0 0 1px var(--line-strong),
+			0 8px 24px -10px rgb(var(--shade) / 0.18);
+	}
+	.tabs button:hover,
+	.fold:hover {
+		color: var(--ink);
+	}
+	.tool:hover .tip {
+		opacity: 1;
+		transform: none;
+	}
+	.grip:hover {
+		color: #fff;
+	}
+	.tool:not(.main):hover,
+	.dock .count:hover,
+	.dock.placing .icon:hover {
+		background: rgb(255 255 255 / 0.12);
+	}
+	.tool.main:not([aria-pressed="true"]):hover,
+	.dock .main:hover {
+		background: #e8e8e8;
+	}
+}
+
+@media (max-width: 640px) {
+	.list,
+	:host([data-rail="left"]) .list {
+		inset: auto 0 0;
+		width: auto;
+		height: calc(var(--visible-height, 100vh) * 0.82);
+		padding-bottom: env(safe-area-inset-bottom);
+		border-radius: 20px 20px 0 0;
+		box-shadow: 0 -16px 48px -12px rgb(var(--shade) / 0.3);
+		--from-y: 100%;
+		animation-name: climb;
+	}
+	[data-leaving] > .list {
+		animation-name: descend;
+	}
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+	.tabs button {
+		height: 38px;
+	}
+	.fold {
+		padding-block: 11px;
+	}
+}
+
+@media print {
+	:host {
+		display: none !important;
+	}
+}

@@ -1,0 +1,27 @@
+{
+	"name": "@repo/panel",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./types": "./src/types.ts",
+		"./build": "./build.ts"
+	},
+	"scripts": {
+		"build": "node build.ts",
+		"test": "vitest run",
+		"type-check": "tsc"
+	},
+	"dependencies": {
+		"@repo/widget": "workspace:*",
+		"lucide-preact": "^1.92.0",
+		"preact": "^10.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"esbuild": ">=0.25.0",
+		"happy-dom": "^21.0.4",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
+	}
+}

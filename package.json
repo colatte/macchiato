@@ -1,0 +1,25 @@
+{
+	"name": "macchiato",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"dev": "pnpm --filter review dev",
+		"start": "pnpm --filter review start",
+		"build": "pnpm -r build",
+		"type-check": "pnpm -r type-check",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"test": "pnpm -r test",
+		"format": "oxfmt .",
+		"format:check": "oxfmt --check ."
+	},
+	"devDependencies": {
+		"oxfmt": "^0.76.0",
+		"oxlint": "^1.91.0"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"packageManager": "pnpm@12.4.2"
+}
