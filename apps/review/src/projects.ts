@@ -9,6 +9,11 @@ import { openStore, type Store } from "./store.ts";
 type Details = Pick<Project, "name" | "url">;
 
 const newKey = () => randomBytes(12).toString("base64url");
+const KEY_LENGTH = newKey().length;
+
+/** O id do site de teste lembra a chave com que ele nasceu. */
+const testId = (key: string) => `teste-${key}`;
+const isGuessable = ({ id, key }: Project) => key.length < KEY_LENGTH || id === testId(key);
 
 /** Todos os projetos e os comentários de cada um, numa pasta. Um servidor só por pasta. */
 export function openProjects(folder: string) {
@@ -61,13 +66,23 @@ export function openProjects(folder: string) {
 		 * também, para achar o projeto depois de um "Gerar novo link".
 		 */
 		ensure(details: Details, key: string): Project {
-			const id = `teste-${key}`;
+			const id = testId(key);
 			const found = projects.find((project) => project.id === id || project.key === key);
 			return found ?? add(details, key, id);
 		},
 		edit: (id: string, { name, url }: Details) => change(id, { name, url }),
 		/** Troca a chave: o link antigo para de valer na hora, e os comentários ficam. */
 		renewKey: (id: string) => change(id, { key: newKey() }),
+		/** Para a internet: troca as chaves dos sites de teste e diz os nomes dos projetos. */
+		renewGuessable(): string[] {
+			const found = projects.filter(isGuessable);
+			if (found.length > 0) {
+				save(
+					projects.map((one) => (found.includes(one) ? { ...one, key: newKey() } : one)),
+				);
+			}
+			return found.map(({ name }) => name);
+		},
 		byKey: (key: string) => projects.find((project) => project.key === key) ?? null,
 		connected(project: Project) {
 			if (!project.connectedAt) change(project.id, { connectedAt: new Date().toISOString() });
