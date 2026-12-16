@@ -13,7 +13,7 @@ import {
 	SheetTitle,
 } from "@/components/ui/sheet";
 
-import { reviewLink, stageOf } from "./comments.ts";
+import { reviewLink, rowId, stageOf } from "./comments.ts";
 import { Messages, Reply } from "./conversation.tsx";
 import { DeviceIcon } from "./device-icon.tsx";
 import { RISE } from "./motion.ts";
@@ -46,6 +46,11 @@ export function CommentSheet({ opened, onClose, ...actions }: Props) {
 					onOpenAutoFocus={(event) => {
 						event.preventDefault();
 						if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+					}}
+					onCloseAutoFocus={(event) => {
+						event.preventDefault();
+						const row = document.getElementById(rowId(shown.comment));
+						(row ?? document.querySelector("main"))?.focus({ preventScroll: true });
 					}}
 					className="w-full! gap-0 overflow-hidden outline-none p-0 duration-300 ease-smooth sm:max-w-xl! md:inset-y-2! md:right-2! md:h-auto! md:rounded-2xl md:border"
 				>

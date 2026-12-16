@@ -51,3 +51,6 @@ export const hostOf = ({ url }: Project) => new URL(url).host;
 
 export const snippet = () =>
 	`<script src="${location.origin}/__macchiato/widget.js" defer></script>`;
+
+/** Onde está a linha do comentário na lista, para o foco voltar a ela. */
+export const rowId = ({ id }: ProjectComment) => `comentario-${id}`;

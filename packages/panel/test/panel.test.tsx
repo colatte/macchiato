@@ -2,8 +2,9 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { api, whenExpired } from "../src/api.ts";
+import { api, ApiError, whenExpired } from "../src/api.ts";
 import { Panel } from "../src/panel.tsx";
+import { Boundary } from "../src/trouble.tsx";
 import type { Overview } from "../src/types.ts";
 import { comment, ME, overview } from "./fixtures.ts";
 
@@ -26,7 +27,7 @@ async function open(path: string, first: Overview) {
 	history.replaceState(null, "", path);
 	server = first;
 	const view = render(<Panel me={ME} onLeave={() => {}} />);
-	await screen.findByText("Macchiato");
+	await screen.findByRole("heading", { level: 1, hidden: true });
 	return view;
 }
 
@@ -69,9 +70,9 @@ test("a caixa junta todos os sites, e a página do projeto mostra só os dele", 
 
 test("abrir a conversa marca só ela como lida", async () => {
 	await open("/", two());
-	expect(document.title).toBe("(2) Macchiato");
+	expect(document.title).toBe("(2) Caixa de entrada · Macchiato");
 	await user.click(screen.getByRole("link", { name: /Muda o preço/ }));
-	await waitFor(() => expect(document.title).toBe("(1) Macchiato"));
+	await waitFor(() => expect(document.title).toBe("(1) Caixa de entrada · Macchiato"));
 	expect(api.markSeen).toHaveBeenCalledExactlyOnceWith("2026-01-01T02:00:00.000Z", "b");
 });
 
@@ -232,4 +233,146 @@ test("o tema se troca só com o teclado, e o menu continua aberto", async () => 
 	expect(document.documentElement.dataset.theme).toBe("dark");
 	expect(document.cookie).toContain("macchiato-tema=dark");
 	expect(screen.getByRole("menu")).toBeTruthy();
+});
+
+test("copiar o link confirma sem trocar o texto do botão", async () => {
+	await open("/projetos/padaria", two());
+	const copy = button(/^Copiar link de revisão/);
+	const label = () => copy.firstChild?.nextSibling?.textContent;
+	expect(label()).toBe("Copiar link de revisão");
+	await user.click(copy);
+	expect(await navigator.clipboard.readText()).toContain("revisao=");
+	expect(within(copy).getByRole("status").textContent).toBe("Copiado");
+	expect(label()).toBe("Copiar link de revisão");
+});
+
+test("enquanto a resposta vai, o botão avisa que espera, guarda o nome e não envia duas vezes", async () => {
+	await open("/?c=a", two());
+	const sent = vi.spyOn(api, "reply").mockImplementation(() => new Promise(() => {}));
+	await user.type(screen.getByRole("textbox", { name: /resposta/ }), "Já troco.");
+	await user.click(button("Responder"));
+	expect(button("Responder").getAttribute("aria-busy")).toBe("true");
+	await user.click(button("Responder"));
+	expect(sent).toHaveBeenCalledOnce();
+});
+
+test("trocar de página pelo menu funciona onde o scrollTo devolve uma promessa", async () => {
+	// O Chrome devolve; o happy-dom, não. Devolvida pelo efeito, ela derruba a tela inteira.
+	vi.spyOn(window, "scrollTo").mockImplementation(() => Promise.resolve());
+	await open("/", two());
+	await user.click(screen.getByRole("link", { name: "Projetos" }));
+	await user.click(screen.getByRole("link", { name: "Padaria, 1 em aberto" }));
+	expect(heading()).toBe("Padaria");
+});
+
+test("depois de confirmar a troca do link, a janela espera a resposta em vez de fingir que cancelou", async () => {
+	await open("/projetos/padaria", two());
+	vi.spyOn(api, "renewLink").mockImplementation(() => new Promise(() => {}));
+	await user.click(button("Editar"));
+	await user.click(await screen.findByRole("button", { name: "Gerar novo link" }));
+	await user.click(button("Trocar agora"));
+	expect(button("Manter o atual")).toHaveProperty("disabled", true);
+	await user.keyboard("{Escape}");
+	expect(screen.getByRole("alertdialog")).toBeTruthy();
+});
+
+test("a janela do projeto espera a criação, e fecha à vontade se ela falhar", async () => {
+	await open("/", two());
+	let fail = () => {};
+	vi.spyOn(api, "addProject").mockImplementation(
+		() => new Promise((_, reject) => (fail = () => reject(new Error("sem conexão")))),
+	);
+	await user.click(button("Novo projeto"));
+	await user.type(screen.getByLabelText("Nome"), "Loja");
+	await user.type(screen.getByLabelText("Endereço do site"), "loja.com.br");
+	await user.click(button("Criar projeto"));
+	expect(button("Cancelar")).toHaveProperty("disabled", true);
+	await user.keyboard("{Escape}");
+	expect(screen.getByRole("dialog")).toBeTruthy();
+	await act(async () => fail());
+	expect(screen.getByRole("alert").textContent).toContain("Não foi possível salvar");
+	await user.keyboard("{Escape}");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("endereço recusado é apontado no próprio campo, até a pessoa mexer nele", async () => {
+	await open("/", two());
+	vi.spyOn(api, "addProject").mockRejectedValue(new ApiError(400));
+	await user.click(button("Novo projeto"));
+	await user.type(screen.getByLabelText("Nome"), "Loja");
+	const address = screen.getByLabelText("Endereço do site");
+	await user.type(address, "loja com br");
+	await user.click(button("Criar projeto"));
+	const alert = await screen.findByRole("alert");
+	expect(alert.textContent).toBe("Confira o endereço. Exemplo: padaria.com.br");
+	expect(address.getAttribute("aria-invalid")).toBe("true");
+	expect(address.getAttribute("aria-describedby")).toBe(alert.id);
+	expect(document.activeElement).toBe(address);
+	await user.type(address, "x");
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(address.getAttribute("aria-invalid")).toBe("false");
+});
+
+test("se os dados não chegam, o painel avisa e deixa tentar de novo", async () => {
+	history.replaceState(null, "", "/");
+	server = two();
+	vi.mocked(api.overview).mockRejectedValueOnce(new Error("500"));
+	render(<Panel me={ME} onLeave={() => {}} />);
+	expect((await screen.findByRole("alert")).textContent).toContain("não carregou");
+	await user.click(button("Tentar de novo"));
+	await waitFor(() => expect(rows()).toHaveLength(2));
+	expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("falha ao atualizar não tira da tela o que já estava nela", async () => {
+	await open("/", two());
+	vi.mocked(api.overview).mockRejectedValueOnce(new Error("sem conexão"));
+	await act(async () => changed());
+	expect(rows()).toHaveLength(2);
+	expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("erro ao desenhar a tela vira uma mensagem com saída, não uma página em branco", () => {
+	vi.spyOn(console, "error").mockImplementation(() => {});
+	const Broken = () => {
+		throw new Error("quebrou");
+	};
+	render(
+		<Boundary>
+			<Broken />
+		</Boundary>,
+	);
+	expect(screen.getByRole("alert").textContent).toContain("Algo deu errado");
+	expect(button("Recarregar")).toBeTruthy();
+	expect(screen.getByRole("link", { name: "Ir para o início" }).getAttribute("href")).toBe("/");
+});
+
+test("sair sem conexão avisa que continua dentro", async () => {
+	await open("/", two());
+	vi.spyOn(api, "logout").mockRejectedValue(new Error("sem conexão"));
+	await user.click(button("Victor: tema e sair"));
+	await user.click(await screen.findByRole("menuitem", { name: "Sair" }));
+	expect(await screen.findByText("Não foi possível sair. Confira a conexão.")).toBeTruthy();
+});
+
+test("ao fechar a conversa, o teclado volta à linha dela, ou à página se a linha saiu", async () => {
+	await open("/", two());
+	const row = () => screen.getByRole("link", { name: /Muda o preço/ });
+	await user.click(row());
+	await screen.findByRole("dialog");
+	await user.keyboard("{Escape}");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(document.activeElement).toBe(row());
+
+	await user.click(row());
+	await user.click(await screen.findByRole("button", { name: "Resolver" }));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("o título da aba diz em que tela a pessoa está", async () => {
+	await open("/projetos", overview());
+	expect(document.title).toBe("Projetos · Macchiato");
+	await user.click(screen.getByRole("link", { name: "Caixa de entrada" }));
+	expect(document.title).toBe("Caixa de entrada · Macchiato");
 });

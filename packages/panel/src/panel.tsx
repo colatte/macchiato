@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon, PencilIcon, PlusIcon } from "lucide-react";
-import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { inOrder } from "@repo/widget/in-order";
@@ -16,11 +16,7 @@ import {
 	EmptyHeader,
 	EmptyTitle,
 } from "@/components/ui/empty";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { SidebarInset } from "@/components/ui/sidebar";
 
 import { api, type Details } from "./api.ts";
 import { AppSidebar } from "./app-sidebar.tsx";
@@ -28,50 +24,59 @@ import { NotificationBell } from "./bell.tsx";
 import { CommentSheet } from "./comment-sheet.tsx";
 import { hostOf, reviewLink } from "./comments.ts";
 import { CopyButton } from "./copy-button.tsx";
+import { Frame, PAGE, TopBar } from "./frame.tsx";
 import { Inbox } from "./inbox.tsx";
+import { Loading } from "./loading.tsx";
 import { SMOOTH } from "./motion.ts";
 import { alertOutside, notificationsOf, type Notification } from "./notifications.ts";
 import { ProjectForm } from "./project-form.tsx";
 import { Install, Projects } from "./projects.tsx";
 import { Link, navigate, useRoute, withParams } from "./route.tsx";
+import { useTitle } from "./title.ts";
+import { Retry, Trouble } from "./trouble.tsx";
 import type { Overview, ProjectComment } from "./types.ts";
+
+const NOTHING_YET: Overview = { projects: [], comments: [], seen: { all: "", comments: {} } };
 
 type Props = { me: string; onLeave: () => void };
 
 export function Panel({ me, onLeave }: Props) {
 	const url = useRoute();
 	const [overview, setOverview] = useState<Overview | null>(null);
+	const [failed, setFailed] = useState(false);
 	const [dialog, setDialog] = useState<"add" | "edit" | null>(null);
 	const [isMenuOpen, setIsMenuOpen] = useState(
 		() => recall("localStorage", "menu") !== "collapsed",
 	);
 
-	const [load] = useState(() => inOrder(() => api.overview(), setOverview));
-	const refresh = useCallback(() => {
-		load().catch(() => {
-			/* sem conexão: o EventSource reconecta e chama de novo */
-		});
-	}, [load]);
+	const [load] = useState(() =>
+		inOrder(
+			() => api.overview(),
+			(next) => {
+				setOverview(next);
+				setFailed(false);
+			},
+		),
+	);
+	// Só importa enquanto não há o que mostrar: depois, o EventSource reconecta e chama de novo.
+	const refresh = useCallback(() => load().catch(() => setFailed(true)), [load]);
 	useEffect(() => {
-		refresh();
-		return api.watch(refresh);
+		void refresh();
+		return api.watch(() => void refresh());
 	}, [refresh]);
 
 	const notices = useMemo(() => (overview ? notificationsOf(overview) : []), [overview]);
 	const unread = notices.filter((notice) => notice.isUnread);
-	useEffect(() => {
-		document.title = unread.length ? `(${unread.length}) Macchiato` : "Macchiato";
-	}, [unread.length]);
 
 	const openId = url.searchParams.get("c");
 	useArrivals(overview, notices, openId);
 	useReading(overview, openId, setOverview);
 
-	useEffect(() => window.scrollTo(0, 0), [url.pathname]);
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, [url.pathname]);
 
-	if (!overview) return <Loading />;
-
-	const { projects, comments } = overview;
+	const { projects, comments } = overview ?? NOTHING_YET;
 	const projectId = /^\/projetos\/([\w-]+)$/.exec(url.pathname)?.[1];
 	const project = projects.find(({ id }) => id === projectId);
 	const isProjects = url.pathname === "/projetos";
@@ -79,11 +84,26 @@ export function Panel({ me, onLeave }: Props) {
 	const title = isMissing
 		? "Página não encontrada"
 		: (project?.name ?? (isProjects ? "Projetos" : "Caixa de entrada"));
+	useTitle(overview ? title : "", unread.length);
+
 	const comment = comments.find(({ id }) => id === openId);
 	const commentProject = projects.find(({ id }) => id === comment?.projectId);
 
 	const closeComment = () => navigate(withParams(new URL(location.href), { c: null }));
 	const closeDialog = () => setDialog(null);
+	// Fechar no meio do envio pareceria cancelar, e o que foi pedido aconteceria mesmo assim.
+	const isSaving = useRef(false);
+	const dismissDialog = (open: boolean) => {
+		if (!open && !isSaving.current) closeDialog();
+	};
+	const saving = (save: (details: Details) => Promise<void>) => async (details: Details) => {
+		isSaving.current = true;
+		try {
+			await save(details);
+		} finally {
+			isSaving.current = false;
+		}
+	};
 
 	const replace = (changed: Comment) =>
 		setOverview(
@@ -128,7 +148,7 @@ export function Panel({ me, onLeave }: Props) {
 	async function edit(details: Details) {
 		if (!project) return;
 		await api.editProject(project.id, details);
-		refresh();
+		void refresh();
 		closeDialog();
 	}
 
@@ -149,9 +169,7 @@ export function Panel({ me, onLeave }: Props) {
 	}
 
 	function logout() {
-		api.logout().then(onLeave, () => {
-			/* sem conexão: continua dentro, e o botão segue ali */
-		});
+		api.logout().then(onLeave, () => toast("Não foi possível sair. Confira a conexão."));
 	}
 
 	function readAll() {
@@ -163,28 +181,50 @@ export function Panel({ me, onLeave }: Props) {
 		);
 	}
 
+	const frame = {
+		isMenuOpen,
+		onMenu: (open: boolean) => {
+			setIsMenuOpen(open);
+			remember("localStorage", "menu", open ? "" : "collapsed");
+		},
+	};
+	const sidebar = (
+		<AppSidebar
+			me={me}
+			overview={overview ?? NOTHING_YET}
+			path={url.pathname}
+			onAdd={() => setDialog("add")}
+			onLogout={logout}
+		/>
+	);
+
+	if (!overview) {
+		return (
+			<Frame {...frame}>
+				{sidebar}
+				<SidebarInset className="min-w-0">
+					<TopBar />
+					{failed ? (
+						<Trouble
+							title="O painel não carregou"
+							text="Os comentários estão guardados no servidor. Confira a conexão e tente de novo."
+						>
+							<Retry onRetry={refresh} />
+						</Trouble>
+					) : (
+						<Loading path={url.pathname} />
+					)}
+				</SidebarInset>
+			</Frame>
+		);
+	}
+
 	return (
-		<Frame
-			isMenuOpen={isMenuOpen}
-			onMenu={(open) => {
-				setIsMenuOpen(open);
-				remember("localStorage", "menu", open ? "" : "collapsed");
-			}}
-		>
-			<AppSidebar
-				me={me}
-				overview={overview}
-				path={url.pathname}
-				onAdd={() => setDialog("add")}
-				onLogout={logout}
-			/>
-			<SidebarInset className="min-w-0">
-				<header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:static md:bg-transparent md:px-5">
-					<SidebarTrigger className="-ml-1 text-muted-foreground" />
-					<Separator
-						orientation="vertical"
-						className="mr-1 data-vertical:h-4 data-vertical:self-center"
-					/>
+		<Frame {...frame}>
+			{sidebar}
+			{/* O foco vem para cá quando o que estava focado deixou de existir. */}
+			<SidebarInset tabIndex={-1} className="min-w-0 outline-none">
+				<TopBar>
 					<nav
 						aria-label="Você está em"
 						className="flex min-w-0 items-center gap-1.5 text-sm"
@@ -212,14 +252,14 @@ export function Panel({ me, onLeave }: Props) {
 							onReadAll={readAll}
 						/>
 					</div>
-				</header>
+				</TopBar>
 
 				<motion.div
 					key={url.pathname}
 					initial={{ opacity: 0, y: 6 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={{ duration: 0.35, ease: SMOOTH }}
-					className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 py-7 md:px-8 md:py-9"
+					className={PAGE}
 				>
 					<div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
 						<div className="flex min-w-0 flex-col gap-2">
@@ -314,54 +354,19 @@ export function Panel({ me, onLeave }: Props) {
 				onResolve={resolve}
 				onClose={closeComment}
 			/>
-			<Dialog open={dialog === "add"} onOpenChange={(open) => !open && closeDialog()}>
+			<Dialog open={dialog === "add"} onOpenChange={dismissDialog}>
 				<DialogContent className="sm:max-w-md">
-					<ProjectForm onSave={add} />
+					<ProjectForm onSave={saving(add)} />
 				</DialogContent>
 			</Dialog>
 			{project && (
-				<Dialog open={dialog === "edit"} onOpenChange={(open) => !open && closeDialog()}>
+				<Dialog open={dialog === "edit"} onOpenChange={dismissDialog}>
 					<DialogContent className="sm:max-w-md">
-						<ProjectForm project={project} onSave={edit} onRenew={renew} />
+						<ProjectForm project={project} onSave={saving(edit)} onRenew={renew} />
 					</DialogContent>
 				</Dialog>
 			)}
 		</Frame>
-	);
-}
-
-type FrameProps = {
-	isMenuOpen: boolean;
-	onMenu: (open: boolean) => void;
-	children: ReactNode;
-};
-
-function Frame({ isMenuOpen, onMenu, children }: FrameProps) {
-	return (
-		<MotionConfig reducedMotion="user">
-			<TooltipProvider>
-				<SidebarProvider open={isMenuOpen} onOpenChange={onMenu}>
-					{children}
-				</SidebarProvider>
-				<Toaster duration={6000} containerAriaLabel="Avisos" />
-			</TooltipProvider>
-		</MotionConfig>
-	);
-}
-
-/** O desenho da tela enquanto os dados chegam. Só aparece se demorar. */
-function Loading() {
-	return (
-		<output
-			aria-label="Carregando"
-			className="mx-auto flex max-w-5xl animate-in flex-col gap-4 px-6 py-24 delay-300 duration-300 fill-mode-backwards fade-in"
-		>
-			<Skeleton className="h-9 w-64" />
-			<Skeleton className="mt-4 mb-6 h-2.5" />
-			{[0, 1, 2, 3, 4].map((index) => (
-				<Skeleton key={index} className="h-13" />
-			))}
-		</output>
 	);
 }
 

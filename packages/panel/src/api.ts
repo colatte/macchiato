@@ -16,9 +16,13 @@ export function whenExpired(then: () => void) {
 	expired = then;
 }
 
+/** Sem limite, um pedido que o servidor nunca responde prenderia a janela que espera por ele. */
+const PATIENCE = 20_000;
+
 async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
 	const response = await fetch(`/api/${path}`, {
 		method,
+		signal: AbortSignal.timeout(PATIENCE),
 		...(body === undefined
 			? {}
 			: { body: JSON.stringify(body), headers: { "content-type": "application/json" } }),

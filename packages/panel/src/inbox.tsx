@@ -22,7 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-import { byActivity, lastActivity, matches, stageOf, type Stage } from "./comments.ts";
+import { byActivity, lastActivity, matches, rowId, stageOf, type Stage } from "./comments.ts";
 import { DeviceIcon } from "./device-icon.tsx";
 import { SMOOTH } from "./motion.ts";
 import { Initials, Unread } from "./person.tsx";
@@ -256,6 +256,7 @@ function Row({ comment, href, site, isUnread }: RowProps) {
 			className="border-b"
 		>
 			<Link
+				id={rowId(comment)}
 				href={href}
 				className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-3.5 transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted md:grid-cols-[auto_minmax(0,1fr)_3.5rem_9rem_5.5rem] md:gap-x-4"
 			>

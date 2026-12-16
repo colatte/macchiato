@@ -3,6 +3,8 @@ import { useEffect, useState, type ComponentProps } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { IconSwap } from "./icon-swap.tsx";
+
 type Props = Omit<ComponentProps<typeof Button>, "onClick" | "children"> & {
 	text: string;
 	label: string;
@@ -26,11 +28,11 @@ export function CopyButton({ text, label, variant = "outline", ...rest }: Props)
 		}
 	}
 
-	const Icon = copied ? CheckIcon : CopyIcon;
 	return (
 		<Button variant={variant} {...rest} onClick={copy}>
-			<Icon data-icon="inline-start" />
-			<span aria-live="polite">{copied ? "Copiado" : label}</span>
+			<IconSwap Icon={copied ? CheckIcon : CopyIcon} />
+			{label}
+			<output className="sr-only">{copied && "Copiado"}</output>
 		</Button>
 	);
 }

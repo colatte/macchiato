@@ -1,4 +1,5 @@
 import { BellIcon, BellRingIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 
 import { timeAgo } from "@repo/widget/ui/time.ts";
@@ -27,9 +28,13 @@ type Props = {
 };
 
 export function NotificationBell({ items, projects, hrefOf, onReadAll }: Props) {
+	const [isOpen, setIsOpen] = useState(false);
+	// Abrir um aviso marca ele como lido: sem guardar, a lista mudaria de forma enquanto some.
+	const [shown, setShown] = useState(items);
+	if (isOpen && shown !== items) setShown(items);
 	const unread = items.filter((item) => item.isUnread).length;
 	return (
-		<DropdownMenu>
+		<DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
 			<DropdownMenuTrigger asChild>
 				<Button
 					variant="ghost"
@@ -55,25 +60,29 @@ export function NotificationBell({ items, projects, hrefOf, onReadAll }: Props) 
 			>
 				<div className="flex h-11 shrink-0 items-center justify-between gap-4 border-b pr-1 pl-3">
 					<span className="text-sm font-medium">Notificações</span>
-					{unread > 0 && (
-						<DropdownMenuItem
-							onSelect={(event) => {
-								event.preventDefault();
-								onReadAll();
-							}}
-							className="text-xs text-muted-foreground"
-						>
-							Marcar todas como lidas
-						</DropdownMenuItem>
-					)}
+					<AnimatePresence initial={false}>
+						{shown.some((item) => item.isUnread) && (
+							<motion.div exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+								<DropdownMenuItem
+									onSelect={(event) => {
+										event.preventDefault();
+										onReadAll();
+									}}
+									className="text-xs text-muted-foreground"
+								>
+									Marcar todas como lidas
+								</DropdownMenuItem>
+							</motion.div>
+						)}
+					</AnimatePresence>
 				</div>
-				{items.length === 0 ? (
+				{shown.length === 0 ? (
 					<p className="p-3 pb-4 text-sm text-muted-foreground">
 						Nada por aqui. Você é avisado quando um cliente comenta ou responde.
 					</p>
 				) : (
 					<div className="min-h-0 overflow-y-auto overscroll-contain p-1">
-						{items.slice(0, SHOWN).map((item) => {
+						{shown.slice(0, SHOWN).map((item) => {
 							const { comment, message, isReply, isUnread } = item;
 							const project = projects.find(({ id }) => id === comment.projectId);
 							return (
@@ -86,7 +95,7 @@ export function NotificationBell({ items, projects, hrefOf, onReadAll }: Props) 
 										<Initials name={message.author} className="size-7" />
 										<span
 											className={cn(
-												"flex min-w-0 flex-1 flex-col gap-0.5",
+												"flex min-w-0 flex-1 flex-col gap-0.5 transition-colors duration-200",
 												!isUnread && "text-muted-foreground",
 											)}
 										>
@@ -97,12 +106,7 @@ export function NotificationBell({ items, projects, hrefOf, onReadAll }: Props) 
 												{isReply ? "respondeu em" : "comentou em"}{" "}
 												{project?.name}
 											</span>
-											<span
-												className={cn(
-													"line-clamp-2 text-sm leading-snug wrap-anywhere",
-													isUnread && "font-medium",
-												)}
-											>
+											<span className="line-clamp-2 text-sm leading-snug font-medium wrap-anywhere">
 												{message.text}
 											</span>
 											<time
@@ -112,7 +116,10 @@ export function NotificationBell({ items, projects, hrefOf, onReadAll }: Props) 
 												{timeAgo(message.createdAt)}
 											</time>
 										</span>
-										{isUnread && <Unread className="mt-2" />}
+										{/* O lugar do ponto fica guardado, para o texto não quebrar diferente ao ser lido. */}
+										<span className="mt-2 size-2 shrink-0">
+											{isUnread && <Unread />}
+										</span>
 									</Link>
 								</DropdownMenuItem>
 							);

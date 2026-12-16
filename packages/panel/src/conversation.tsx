@@ -1,4 +1,4 @@
-import { CheckIcon, RotateCcwIcon } from "lucide-react";
+import { CheckIcon, RotateCcwIcon, SendIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type SubmitEvent } from "react";
 
@@ -7,10 +7,10 @@ import type { Message } from "@repo/widget/types";
 import { timeAgo } from "@repo/widget/ui/time.ts";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
+import { BusyButton } from "./busy-button.tsx";
 import { RISE } from "./motion.ts";
 import { Initials } from "./person.tsx";
 import type { ProjectComment } from "./types.ts";
@@ -65,7 +65,9 @@ export function Messages({ messages }: { messages: Message[] }) {
 export function Reply({ comment, onReply, onResolve }: Props) {
 	const [text, setText] = useState(() => drafts.get(comment.id) ?? "");
 	const [sending, setSending] = useState(false);
+	const [resolving, setResolving] = useState(false);
 	const [failure, setFailure] = useState("");
+	const action = comment.resolvedAt ? "Reabrir" : "Resolver";
 
 	function write(next: string) {
 		setText(next);
@@ -87,9 +89,17 @@ export function Reply({ comment, onReply, onResolve }: Props) {
 		}
 	}
 
-	function resolve() {
+	async function resolve() {
+		if (resolving) return;
+		setResolving(true);
 		setFailure("");
-		onResolve(comment, !comment.resolvedAt).catch(() => setFailure(NOT_SAVED));
+		try {
+			await onResolve(comment, !comment.resolvedAt);
+		} catch {
+			setFailure(NOT_SAVED);
+		} finally {
+			setResolving(false);
+		}
 	}
 
 	return (
@@ -117,18 +127,32 @@ export function Reply({ comment, onReply, onResolve }: Props) {
 				</p>
 			)}
 			<div className="flex justify-end gap-2">
-				<Button type="button" variant="outline" onClick={resolve}>
-					{comment.resolvedAt ? (
-						<RotateCcwIcon data-icon="inline-start" />
-					) : (
-						<CheckIcon data-icon="inline-start" />
-					)}
-					{comment.resolvedAt ? "Reabrir" : "Resolver"}
-				</Button>
-				<Button type="submit" aria-disabled={sending} title="⌘ ou Ctrl + Enter">
-					{sending && <Spinner />}
+				<BusyButton
+					type="button"
+					variant="outline"
+					busy={resolving}
+					Icon={comment.resolvedAt ? RotateCcwIcon : CheckIcon}
+					onClick={resolve}
+				>
+					{/* Os dois rótulos no mesmo lugar: a largura é a do maior e não muda. */}
+					<span className="grid *:[grid-area:1/1]">
+						{["Resolver", "Reabrir"].map((name) => (
+							<span
+								key={name}
+								aria-hidden={name !== action}
+								className={cn(
+									"transition-opacity duration-200",
+									name !== action && "opacity-0",
+								)}
+							>
+								{name}
+							</span>
+						))}
+					</span>
+				</BusyButton>
+				<BusyButton type="submit" busy={sending} Icon={SendIcon} title="⌘ ou Ctrl + Enter">
 					Responder
-				</Button>
+				</BusyButton>
 			</div>
 		</form>
 	);

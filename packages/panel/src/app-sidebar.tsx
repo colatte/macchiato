@@ -244,7 +244,7 @@ function ThemeChoice() {
 					title={name}
 					// Fica aberto para comparar os temas.
 					onSelect={(event) => event.preventDefault()}
-					className="h-7 flex-1 justify-center rounded-full px-0 text-muted-foreground focus:bg-foreground/8 data-checked:bg-background data-checked:text-foreground data-checked:shadow-xs focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot$=indicator]]:hidden"
+					className="h-7 flex-1 justify-center transition-[color,background-color,box-shadow] duration-200 rounded-full px-0 text-muted-foreground focus:bg-foreground/8 data-checked:bg-background data-checked:text-foreground data-checked:shadow-xs focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot$=indicator]]:hidden"
 				>
 					<Icon />
 				</DropdownMenuRadioItem>

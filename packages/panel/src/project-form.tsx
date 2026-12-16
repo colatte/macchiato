@@ -1,4 +1,5 @@
-import { useState, type SubmitEvent } from "react";
+import { CheckIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { useRef, useState, type SubmitEvent } from "react";
 
 import {
 	AlertDialog,
@@ -20,9 +21,9 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 
 import { ApiError, type Details } from "./api.ts";
+import { BusyButton } from "./busy-button.tsx";
 import type { Project } from "./types.ts";
 
 type Props = {
@@ -34,7 +35,8 @@ type Props = {
 const withProtocol = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 
 export function ProjectForm({ project, onSave, onRenew }: Props) {
-	const [failure, setFailure] = useState("");
+	const [failure, setFailure] = useState<"address" | "connection" | null>(null);
+	const address = useRef<HTMLInputElement>(null);
 	const [sending, setSending] = useState(false);
 
 	async function save(event: SubmitEvent<HTMLFormElement>) {
@@ -42,7 +44,7 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 		if (sending) return;
 		const data = new FormData(event.currentTarget);
 		setSending(true);
-		setFailure("");
+		setFailure(null);
 		try {
 			await onSave({
 				name: String(data.get("name")).trim(),
@@ -50,12 +52,9 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 			});
 		} catch (error) {
 			const isRefused = error instanceof ApiError && error.status === 400;
-			setFailure(
-				isRefused
-					? "Confira o endereço. Exemplo: padaria.com.br"
-					: "Não foi possível salvar. Confira a conexão e tente de novo.",
-			);
+			setFailure(isRefused ? "address" : "connection");
 			setSending(false);
+			if (isRefused) address.current?.focus();
 		}
 	}
 
@@ -82,9 +81,10 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 					className="h-9"
 				/>
 			</Field>
-			<Field>
+			<Field data-invalid={failure === "address"}>
 				<FieldLabel htmlFor="project-url">Endereço do site</FieldLabel>
 				<Input
+					ref={address}
 					id="project-url"
 					name="url"
 					required
@@ -95,19 +95,30 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 					spellCheck={false}
 					placeholder="padaria.com.br"
 					defaultValue={project?.url}
+					aria-invalid={failure === "address"}
+					aria-describedby={failure === "address" ? "project-url-error" : undefined}
+					onChange={() => setFailure(null)}
 					className="h-9"
 				/>
+				{failure === "address" && (
+					<FieldError id="project-url-error">
+						Confira o endereço. Exemplo: padaria.com.br
+					</FieldError>
+				)}
 			</Field>
 			{onRenew && <RenewLink onRenew={onRenew} />}
-			{failure && <FieldError>{failure}</FieldError>}
+			{failure === "connection" && (
+				<FieldError>Não foi possível salvar. Confira a conexão e tente de novo.</FieldError>
+			)}
 			<DialogFooter>
 				<DialogClose asChild>
-					<Button variant="ghost">Cancelar</Button>
+					<Button variant="ghost" disabled={sending}>
+						Cancelar
+					</Button>
 				</DialogClose>
-				<Button type="submit" aria-disabled={sending}>
-					{sending && <Spinner />}
+				<BusyButton type="submit" busy={sending} Icon={project ? CheckIcon : PlusIcon}>
 					{project ? "Salvar" : "Criar projeto"}
-				</Button>
+				</BusyButton>
 			</DialogFooter>
 		</form>
 	);
@@ -115,6 +126,7 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 
 /** Para quando o link caiu na mão errada. Pede confirmação: o cliente certo também perde o acesso. */
 function RenewLink({ onRenew }: { onRenew: () => Promise<void> }) {
+	const [isOpen, setIsOpen] = useState(false);
 	const [step, setStep] = useState<"asking" | "sending" | "failed">("asking");
 
 	function renew() {
@@ -134,7 +146,15 @@ function RenewLink({ onRenew }: { onRenew: () => Promise<void> }) {
 					Se ele caiu na mão errada, troque por um novo.
 				</p>
 			</div>
-			<AlertDialog onOpenChange={() => setStep("asking")}>
+			<AlertDialog
+				open={isOpen}
+				onOpenChange={(open) => {
+					// O pedido já foi: fechar agora daria a entender que o link foi mantido.
+					if (step === "sending") return;
+					setIsOpen(open);
+					setStep("asking");
+				}}
+			>
 				<AlertDialogTrigger asChild>
 					<Button type="button" variant="outline" size="sm">
 						Gerar novo link
@@ -154,16 +174,18 @@ function RenewLink({ onRenew }: { onRenew: () => Promise<void> }) {
 						)}
 					</AlertDialogHeader>
 					<AlertDialogFooter>
-						<AlertDialogCancel>Manter o atual</AlertDialogCancel>
-						<Button
+						<AlertDialogCancel disabled={step === "sending"}>
+							Manter o atual
+						</AlertDialogCancel>
+						<BusyButton
 							type="button"
 							variant="destructive"
-							aria-disabled={step === "sending"}
+							busy={step === "sending"}
+							Icon={RefreshCwIcon}
 							onClick={renew}
 						>
-							{step === "sending" && <Spinner />}
 							Trocar agora
-						</Button>
+						</BusyButton>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
