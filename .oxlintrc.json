@@ -3,7 +3,7 @@
 	"plugins": ["typescript", "react", "import", "jsx-a11y", "oxc"],
 	"ignorePatterns": ["**/dist/**"],
 	"rules": {
-		// Regra do React Compiler, que não roda no Preact.
+		// Regra do React Compiler, que não roda aqui.
 		"react/immutability": "off"
 	}
 }

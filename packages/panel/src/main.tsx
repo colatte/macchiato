@@ -1,7 +1,8 @@
 import "./panel.css";
 
-import { render } from "preact";
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { setNonce } from "get-nonce";
+import { StrictMode, useCallback, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 
 import { api, whenExpired } from "./api.ts";
 import { Entry } from "./entry.tsx";
@@ -19,7 +20,7 @@ function App() {
 
 	if (failed) {
 		return (
-			<main class="entry">
+			<main className="grid min-h-svh place-items-center p-6 text-muted-foreground">
 				<p role="alert">O servidor não respondeu. Recarregue a página em instantes.</p>
 			</main>
 		);
@@ -29,4 +30,14 @@ function App() {
 	return <Entry key={session.state} state={session.state} onEnter={setSession} />;
 }
 
-render(<App />, document.body);
+// O Radix usa o nonce no <style> que trava a rolagem atrás de uma janela.
+setNonce(document.querySelector<HTMLMetaElement>('meta[name="style-nonce"]')?.nonce ?? "");
+
+const root = document.getElementById("root");
+if (root) {
+	createRoot(root).render(
+		<StrictMode>
+			<App />
+		</StrictMode>,
+	);
+}

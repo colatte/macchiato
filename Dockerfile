@@ -11,7 +11,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 
-# Preact e ícones já estão dentro do que foi montado; o servidor só precisa das dependências dele.
+# React, Preact e ícones já estão dentro do que foi montado; o servidor só precisa das dependências dele.
 FROM base AS dependencies
 RUN pnpm install --frozen-lockfile --prod --filter review
 

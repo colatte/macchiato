@@ -1,5 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useSyncExternalStore, type ComponentProps } from "react";
 
 const CHANGED = "macchiato:route";
 
@@ -8,19 +7,16 @@ export function navigate(to: string, { replace = false } = {}) {
 	dispatchEvent(new Event(CHANGED));
 }
 
-export function useRoute() {
-	const [href, setHref] = useState(() => location.href);
-	useEffect(() => {
-		const update = () => setHref(location.href);
-		addEventListener("popstate", update);
-		addEventListener(CHANGED, update);
-		return () => {
-			removeEventListener("popstate", update);
-			removeEventListener(CHANGED, update);
-		};
-	}, []);
-	return new URL(href);
+function subscribe(update: () => void) {
+	addEventListener("popstate", update);
+	addEventListener(CHANGED, update);
+	return () => {
+		removeEventListener("popstate", update);
+		removeEventListener(CHANGED, update);
+	};
 }
+
+export const useRoute = () => new URL(useSyncExternalStore(subscribe, () => location.href));
 
 /** O endereço atual com parâmetros trocados; nulo tira o parâmetro. */
 export function withParams(url: URL, changes: Record<string, string | null>): string {
@@ -32,22 +28,18 @@ export function withParams(url: URL, changes: Record<string, string | null>): st
 	return next.pathname + next.search;
 }
 
-type LinkProps = Omit<JSX.IntrinsicElements["a"], "href"> & {
-	href: string;
-	children: ComponentChildren;
-};
-
 /** Link de verdade (abre em outra aba, copia), que no clique simples troca de tela sem recarregar. */
-export function Link({ href, onClick, children, ...rest }: LinkProps) {
+export function Link({ href, onClick, children, ...rest }: ComponentProps<"a"> & { href: string }) {
 	return (
 		<a
 			{...rest}
 			href={href}
 			onClick={(event) => {
+				onClick?.(event);
+				if (event.defaultPrevented) return;
 				if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
 				event.preventDefault();
 				navigate(href);
-				onClick?.(event);
 			}}
 		>
 			{children}

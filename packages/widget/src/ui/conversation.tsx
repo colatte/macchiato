@@ -18,7 +18,7 @@ export type Failure = { id: string; error: unknown };
 /** O que a conversa precisa do app, igual no balão e no cartão da lista. */
 export type Talk = {
 	name: string;
-	onName?: (name: string) => void;
+	onName: (name: string) => void;
 	onReply: (comment: Comment, reply: NewMessage) => Promise<void>;
 	onResolve: (comment: Comment, resolved: boolean) => void;
 	/** A última mudança que não foi salva. */

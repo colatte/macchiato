@@ -10,8 +10,7 @@ type Props = {
 	label: string;
 	action: string;
 	name: string;
-	/** Sem isto o nome é fixo: no painel ele vem da conta. */
-	onName?: (name: string) => void;
+	onName: (name: string) => void;
 	onSend: (message: NewMessage) => Promise<void>;
 	focusOnOpen: boolean;
 	/** Texto começado antes, para quem fechou e voltou. */
@@ -63,7 +62,7 @@ export function MessageForm({
 		setIsSending(true);
 		setFailure("");
 		try {
-			onName?.(author.trim());
+			onName(author.trim());
 			await onSend({ author: author.trim(), text: text.trim() });
 			write("");
 			setRenaming(false);
@@ -115,12 +114,7 @@ export function MessageForm({
 				</p>
 			)}
 			<div class="foot">
-				{!renaming && !onName && (
-					<span class="who">
-						<Avatar name={author} /> <span>{author}</span>
-					</span>
-				)}
-				{!renaming && onName && (
+				{!renaming && (
 					<button
 						type="button"
 						class="who"

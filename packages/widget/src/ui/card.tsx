@@ -1,4 +1,4 @@
-import { Clock, MessageSquare } from "lucide-preact";
+import { Clock, MessageSquare, Monitor, Smartphone, Tablet } from "lucide-preact";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { Spot } from "../tracker.ts";
@@ -8,6 +8,8 @@ import { Conversation, type Talk } from "./conversation.tsx";
 import { deviceOf } from "./device.ts";
 import { Presence } from "./presence.tsx";
 import { timeAgo } from "./time.ts";
+
+const DEVICES = { phone: Smartphone, tablet: Tablet, computer: Monitor };
 
 const STATUS: Partial<Record<Spot["status"], string>> = {
 	maybe: "Conteúdo mudou",
@@ -27,7 +29,8 @@ type Props = {
 export function Card({ comment, index, open, status, talk, onToggle }: Props) {
 	const card = useRef<HTMLElement>(null);
 	const [first, ...replies] = comment.messages;
-	const { Icon, label } = deviceOf(comment.device);
+	const { kind, label } = deviceOf(comment.device);
+	const Icon = DEVICES[kind];
 	const tag = status && STATUS[status];
 
 	// Aberto pelo pin, o cartão pode estar fora da parte visível da lista. Rola só a lista, não o site.

@@ -1,29 +1,24 @@
 import { fileURLToPath } from "node:url";
 
-import { build, context, type BuildOptions } from "esbuild";
+import { build } from "vite";
 
-import { scriptFile } from "./paths.ts";
+const configFile = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
 
-const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-
-const options: BuildOptions = {
-	entryPoints: [at("./src/main.tsx")],
-	outfile: scriptFile,
-	bundle: true,
-	minify: true,
-	format: "esm",
-	target: ["es2022", "safari17.5"],
-	jsx: "automatic",
-	jsxImportSource: "preact",
-	// A fonte é a do widget, entregue pelo servidor.
-	external: ["/__macchiato/*"],
-	logLevel: "info",
-};
-
+/** Volta depois da primeira montagem; as seguintes acontecem a cada mudança. */
 export async function watchPanel() {
-	const watcher = await context(options);
-	await watcher.rebuild();
-	await watcher.watch();
+	const watcher = await build({
+		configFile,
+		mode: "development",
+		logLevel: "warn",
+		build: { watch: {}, emptyOutDir: false },
+	});
+	if (!("on" in watcher)) return;
+	await new Promise<void>((done, fail) => {
+		watcher.on("event", (event) => {
+			if (event.code === "END") done();
+			if (event.code === "ERROR") fail(event.error);
+		});
+	});
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) await build(options);
+if (process.argv[1] === fileURLToPath(import.meta.url)) await build({ configFile });

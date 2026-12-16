@@ -348,14 +348,26 @@ test("o que não foi gravado também não aparece", async () => {
 });
 
 test("a página já chega com o tema escolhido, e só com um que existe", async () => {
-	const schemeWith = async (cookie: string) =>
-		/name="color-scheme" content="([^"]*)"/.exec(
+	const themeWith = async (cookie: string) =>
+		/<html lang="pt-BR" data-theme="([^"]*)"/.exec(
 			await (await call("/", "GET", undefined, { cookie })).text(),
 		)?.[1];
-	expect(await schemeWith("macchiato-tema=dark")).toBe("dark");
-	expect(await schemeWith("a=b; macchiato-tema=light")).toBe("light");
-	expect(await schemeWith("macchiato-tema=system")).toBe("light dark");
-	expect(await schemeWith('macchiato-tema="><script>')).toBe("light dark");
+	expect(await themeWith("macchiato-tema=dark")).toBe("dark");
+	expect(await themeWith("a=b; macchiato-tema=light")).toBe("light");
+	expect(await themeWith("macchiato-tema=system")).toBe("system");
+	expect(await themeWith('macchiato-tema="><script>')).toBe("system");
+});
+
+test("só vale o estilo do arquivo e o que leva o nonce daquela resposta", async () => {
+	const nonceOf = async () => {
+		const response = await call("/", "GET");
+		const policy = response.headers.get("content-security-policy") ?? "";
+		expect(policy).not.toContain("unsafe-inline");
+		const [, allowed] = /style-src 'self' 'nonce-([^']+)'/.exec(policy) ?? [];
+		expect(await response.text()).toContain(`<meta name="style-nonce" nonce="${allowed}" />`);
+		return allowed;
+	};
+	expect(await nonceOf()).not.toBe(await nonceOf());
 });
 
 test("conexões abertas têm limite por pessoa e por projeto, e fechar uma libera o lugar", async () => {

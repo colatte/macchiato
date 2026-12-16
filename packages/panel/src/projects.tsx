@@ -1,11 +1,23 @@
-import { ArrowUpRight, Plus } from "lucide-preact";
+import { ArrowUpRightIcon, PlusIcon } from "lucide-react";
+import { motion } from "motion/react";
 
-import { Avatar } from "@repo/widget/ui/avatar.tsx";
 import { timeAgo } from "@repo/widget/ui/time.ts";
+
+import { Button } from "@/components/ui/button";
+import {
+	Empty,
+	EmptyContent,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyTitle,
+} from "@/components/ui/empty";
 
 import { byActivity, hostOf, lastActivity, reviewLink, snippet, stageOf } from "./comments.ts";
 import { CopyButton } from "./copy-button.tsx";
+import { RISE } from "./motion.ts";
+import { Initials } from "./person.tsx";
 import { Link } from "./route.tsx";
+import { StageTag } from "./stage.tsx";
 import type { Overview } from "./types.ts";
 
 type Props = { overview: Overview; onAdd: () => void };
@@ -13,94 +25,132 @@ type Props = { overview: Overview; onAdd: () => void };
 export function Projects({ overview, onAdd }: Props) {
 	if (overview.projects.length === 0) {
 		return (
-			<div class="blank">
-				<b>Nenhum projeto ainda</b>
-				<p>Cadastre o primeiro site para gerar o link de revisão do cliente.</p>
-				<button type="button" class="button primary" onClick={onAdd}>
-					<Plus size={16} aria-hidden="true" /> Novo projeto
-				</button>
-			</div>
+			<Empty className="rounded-2xl border border-dashed py-16">
+				<EmptyHeader>
+					<EmptyTitle>Nenhum projeto ainda</EmptyTitle>
+					<EmptyDescription>
+						Cadastre o primeiro site para gerar o link de revisão do cliente.
+					</EmptyDescription>
+				</EmptyHeader>
+				<EmptyContent>
+					<Button onClick={onAdd}>
+						<PlusIcon data-icon="inline-start" />
+						Novo projeto
+					</Button>
+				</EmptyContent>
+			</Empty>
 		);
 	}
 	return (
-		<div class="cards">
-			{overview.projects.map((project, index) => {
+		<motion.ul
+			initial="out"
+			animate="in"
+			transition={{ staggerChildren: 0.04 }}
+			className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4"
+		>
+			{overview.projects.map((project) => {
 				const comments = overview.comments.filter((one) => one.projectId === project.id);
 				const open = comments.filter((comment) => !comment.resolvedAt);
 				const waiting = open.filter((one) => stageOf(one) === "waiting").length;
 				const [last] = comments.toSorted(byActivity);
 				return (
-					<article
+					<motion.li
 						key={project.id}
-						class="project"
-						style={{ "--i": Math.min(index, 10) }}
+						variants={RISE}
+						className="relative flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-xs transition-colors hover:border-input has-[h2_a:focus-visible]:ring-3 has-[h2_a:focus-visible]:ring-ring/50"
 					>
-						<header>
-							<Avatar name={project.name} />
-							<div>
-								<h2>
-									<Link class="cover" href={`/projetos/${project.id}`}>
+						<div className="flex items-center gap-3">
+							<Initials name={project.name} className="size-10 rounded-xl" />
+							<div className="min-w-0">
+								<h2 className="truncate text-[15px]">
+									{/* O cartão inteiro é o link; os botões ficam por cima. */}
+									<Link
+										href={`/projetos/${project.id}`}
+										className="outline-none after:absolute after:inset-0 after:rounded-2xl"
+									>
 										{project.name}
 									</Link>
 								</h2>
-								<small>{hostOf(project)}</small>
+								<p className="truncate text-[13px] text-muted-foreground">
+									{hostOf(project)}
+								</p>
 							</div>
-						</header>
-						<p class="figures">
-							<strong>{open.length}</strong> em aberto
+						</div>
+						<p className="flex items-center gap-3 text-sm text-muted-foreground">
+							<span>
+								<strong className="mr-1.5 text-[28px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums">
+									{open.length}
+								</strong>
+								em aberto
+							</span>
 							{waiting > 0 && (
-								<span class="stage" data-stage="waiting">
-									{waiting} esperando você
-								</span>
+								<StageTag
+									stage="waiting"
+									text={`${waiting} esperando você`}
+									className="ml-auto"
+								/>
 							)}
 						</p>
-						<footer>
-							<small>
+						<div className="mt-auto flex items-center gap-1 border-t pt-4">
+							<p className="mr-auto text-xs text-muted-foreground">
 								{!project.connectedAt
 									? "Falta instalar no site"
 									: last
 										? `Último movimento ${timeAgo(lastActivity(last))}`
 										: "Nenhum comentário ainda"}
-							</small>
-							<CopyButton text={reviewLink(project)} label="Copiar link" />
-							<a
-								class="icon"
-								href={reviewLink(project)}
-								target="_blank"
-								rel="noreferrer"
-								aria-label={`Abrir ${project.name} em revisão`}
-								title="Abrir o site em revisão"
-							>
-								<ArrowUpRight size={17} aria-hidden="true" />
-							</a>
-						</footer>
-					</article>
+							</p>
+							<CopyButton
+								text={reviewLink(project)}
+								label="Copiar link"
+								variant="ghost"
+								size="sm"
+								className="relative"
+							/>
+							<Button variant="ghost" size="icon-sm" asChild className="relative">
+								<a
+									href={reviewLink(project)}
+									target="_blank"
+									rel="noreferrer"
+									aria-label={`Abrir ${project.name} em revisão`}
+									title="Abrir o site em revisão"
+								>
+									<ArrowUpRightIcon />
+								</a>
+							</Button>
+						</div>
+					</motion.li>
 				);
 			})}
-		</div>
+		</motion.ul>
 	);
 }
 
 /** Some sozinho quando o site chama o servidor pela primeira vez. */
 export function Install() {
 	return (
-		<section class="install" aria-label="Instalar no site">
-			<h2>Falta instalar no site</h2>
-			<ol>
+		<section
+			aria-label="Instalar no site"
+			className="flex flex-col gap-3 rounded-2xl bg-note p-5 text-sm text-note-foreground md:p-6"
+		>
+			<h2 className="text-[15px] text-foreground">Falta instalar no site</h2>
+			<ol className="flex list-decimal flex-col gap-4 pl-5">
 				<li>
-					<p>
-						Cole esta linha antes do <code>&lt;/body&gt;</code> de todas as páginas:
-					</p>
-					<div class="snippet">
-						<code>{snippet()}</code>
-						<CopyButton text={snippet()} label="Copiar" />
+					Cole esta linha antes do{" "}
+					<code className="font-mono text-[0.92em]">&lt;/body&gt;</code> de todas as
+					páginas:
+					<div className="mt-2 flex items-center gap-2 rounded-xl bg-background py-1.5 pr-1.5 pl-3.5 text-foreground">
+						<code
+							data-slot="snippet"
+							className="no-scrollbar min-w-0 flex-1 overflow-x-auto font-mono text-[13px] whitespace-nowrap"
+						>
+							{snippet()}
+						</code>
+						<CopyButton text={snippet()} label="Copiar" size="sm" />
 					</div>
 				</li>
 				<li>
-					<p>
-						Publique e abra o link de revisão uma vez. Este aviso some assim que o site
-						responder. Quem entra sem o link não vê nada.
-					</p>
+					Publique e abra o link de revisão uma vez. Este aviso some assim que o site
+					responder. Quem entra sem o link não vê nada.
 				</li>
 			</ol>
 		</section>

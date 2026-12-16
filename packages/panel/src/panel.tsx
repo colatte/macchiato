@@ -1,45 +1,50 @@
-import { ArrowUpRight, ChevronRight, PanelLeft, Pencil, Plus } from "lucide-preact";
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { ArrowUpRightIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { inOrder } from "@repo/widget/in-order";
 import { recall, remember } from "@repo/widget/memory";
 import type { Comment } from "@repo/widget/types";
-import type { Failure, Talk } from "@repo/widget/ui/conversation.tsx";
-import { Presence } from "@repo/widget/ui/presence.tsx";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+	Empty,
+	EmptyContent,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyTitle,
+} from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 import { api, type Details } from "./api.ts";
+import { AppSidebar } from "./app-sidebar.tsx";
 import { NotificationBell } from "./bell.tsx";
+import { CommentSheet } from "./comment-sheet.tsx";
 import { hostOf, reviewLink } from "./comments.ts";
 import { CopyButton } from "./copy-button.tsx";
 import { Inbox } from "./inbox.tsx";
-import { Modal } from "./modal.tsx";
+import { SMOOTH } from "./motion.ts";
 import { alertOutside, notificationsOf, type Notification } from "./notifications.ts";
 import { ProjectForm } from "./project-form.tsx";
 import { Install, Projects } from "./projects.tsx";
 import { Link, navigate, useRoute, withParams } from "./route.tsx";
-import { Sheet } from "./sheet.tsx";
-import { Sidebar } from "./sidebar.tsx";
-import { Skeleton } from "./skeleton.tsx";
-import { Tips } from "./tips.tsx";
-import { toast, Toasts } from "./toasts.tsx";
-import type { Overview } from "./types.ts";
-
-const NARROW = "(max-width: 820px)";
-const MENU_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘B" : "Ctrl B";
-
-/** Fora da tela: quem volta do login depois de a sessão vencer reencontra o que escrevia. */
-const drafts = new Map<string, string>();
+import type { Overview, ProjectComment } from "./types.ts";
 
 type Props = { me: string; onLeave: () => void };
 
 export function Panel({ me, onLeave }: Props) {
 	const url = useRoute();
 	const [overview, setOverview] = useState<Overview | null>(null);
-	const [dialog, setDialog] = useState<"menu" | "add" | "edit" | null>(null);
-	const [collapsed, setCollapsed] = useState(
-		() => recall("localStorage", "menu") === "collapsed",
+	const [dialog, setDialog] = useState<"add" | "edit" | null>(null);
+	const [isMenuOpen, setIsMenuOpen] = useState(
+		() => recall("localStorage", "menu") !== "collapsed",
 	);
-	const [failure, setFailure] = useState<Failure | null>(null);
 
 	const [load] = useState(() => inOrder(() => api.overview(), setOverview));
 	const refresh = useCallback(() => {
@@ -62,34 +67,9 @@ export function Panel({ me, onLeave }: Props) {
 	useArrivals(overview, notices, openId);
 	useReading(overview, openId, setOverview);
 
-	const main = useRef<HTMLElement>(null);
-	useEffect(() => {
-		// No computador quem rola é o cartão; no celular, a página.
-		main.current?.scrollTo(0, 0);
-		window.scrollTo(0, 0);
-	}, [url.pathname]);
+	useEffect(() => window.scrollTo(0, 0), [url.pathname]);
 
-	const toggleMenu = useCallback(() => {
-		if (matchMedia(NARROW).matches) {
-			setDialog((now) => (now === "menu" ? null : "menu"));
-			return;
-		}
-		setCollapsed((now) => {
-			remember("localStorage", "menu", now ? "" : "collapsed");
-			return !now;
-		});
-	}, []);
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key.toLowerCase() !== "b" || !(event.metaKey || event.ctrlKey)) return;
-			event.preventDefault();
-			toggleMenu();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [toggleMenu]);
-
-	if (!overview) return <Skeleton />;
+	if (!overview) return <Loading />;
 
 	const { projects, comments } = overview;
 	const projectId = /^\/projetos\/([\w-]+)$/.exec(url.pathname)?.[1];
@@ -116,35 +96,22 @@ export function Panel({ me, onLeave }: Props) {
 				},
 		);
 
-	const talk: Talk = {
-		name: me,
-		onReply: async ({ id }, { text }) => {
-			if (comment) replace(await api.reply(comment.projectId, id, text));
-		},
-		onResolve: ({ id }, resolved) => {
-			if (!comment) return;
-			const { projectId, number } = comment;
-			const change = (to: boolean) => api.resolve(projectId, id, to).then(replace);
-			setFailure(null);
-			change(resolved).then(
-				() => {
-					if (!resolved) return;
-					if (new URL(location.href).searchParams.get("c") === id) closeComment();
-					toast({
-						text: `Comentário ${number} resolvido`,
-						action: "Desfazer",
-						onAction: () =>
-							void change(false).catch(() =>
-								toast({ text: "Não foi possível desfazer. Confira a conexão." }),
-							),
-					});
-				},
-				(error: unknown) => setFailure({ id, error }),
-			);
-		},
-		failure,
-		drafts,
-	};
+	async function reply({ projectId: site, id }: ProjectComment, text: string) {
+		replace(await api.reply(site, id, text));
+	}
+
+	async function resolve({ projectId: site, id, number }: ProjectComment, resolved: boolean) {
+		replace(await api.resolve(site, id, resolved));
+		if (!resolved) return;
+		if (new URL(location.href).searchParams.get("c") === id) closeComment();
+		const undo = () =>
+			api.resolve(site, id, false).then(replace, () => {
+				toast("Não foi possível desfazer. Confira a conexão.");
+			});
+		toast(`Comentário ${number} resolvido`, {
+			action: { label: "Desfazer", onClick: () => void undo() },
+		});
+	}
 
 	async function add(details: Details) {
 		const created = await api.addProject(details);
@@ -176,9 +143,8 @@ export function Panel({ me, onLeave }: Props) {
 				},
 		);
 		closeDialog();
-		toast({
-			text: "Link novo criado",
-			detail: "O antigo parou de funcionar. Mande o novo ao cliente.",
+		toast("Link novo criado", {
+			description: "O antigo parou de funcionar. Mande o novo ao cliente.",
 		});
 	}
 
@@ -193,76 +159,87 @@ export function Panel({ me, onLeave }: Props) {
 		if (!latest) return;
 		api.markSeen(latest.message.createdAt).then(
 			(seen) => setOverview((now) => now && { ...now, seen }),
-			() => toast({ text: "Não foi possível marcar como lidas. Confira a conexão." }),
+			() => toast("Não foi possível marcar como lidas. Confira a conexão."),
 		);
 	}
 
-	const sidebar = (onChoose?: () => void) => (
-		<Sidebar
-			me={me}
-			collapsed={collapsed && !onChoose}
-			overview={overview}
-			path={url.pathname}
-			onAdd={() => setDialog("add")}
-			onLogout={logout}
-			onChoose={onChoose}
-		/>
-	);
-
 	return (
-		<div class="shell" data-collapsed={collapsed}>
-			<aside class="side-fixed">
-				{sidebar()}
-				<button
-					type="button"
-					class="rail-edge"
-					tabIndex={-1}
-					aria-hidden="true"
-					title={collapsed ? "Abrir menu" : "Recolher menu"}
-					onClick={toggleMenu}
-				/>
-			</aside>
-			<main ref={main}>
-				<header class="top">
-					<button
-						type="button"
-						class="icon"
-						aria-label="Abrir ou recolher o menu"
-						data-tip={`${collapsed ? "Abrir" : "Recolher"} menu  ${MENU_KEY}`}
-						onClick={toggleMenu}
+		<Frame
+			isMenuOpen={isMenuOpen}
+			onMenu={(open) => {
+				setIsMenuOpen(open);
+				remember("localStorage", "menu", open ? "" : "collapsed");
+			}}
+		>
+			<AppSidebar
+				me={me}
+				overview={overview}
+				path={url.pathname}
+				onAdd={() => setDialog("add")}
+				onLogout={logout}
+			/>
+			<SidebarInset className="min-w-0">
+				<header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:static md:bg-transparent md:px-5">
+					<SidebarTrigger className="-ml-1 text-muted-foreground" />
+					<Separator
+						orientation="vertical"
+						className="mr-1 data-vertical:h-4 data-vertical:self-center"
+					/>
+					<nav
+						aria-label="Você está em"
+						className="flex min-w-0 items-center gap-1.5 text-sm"
 					>
-						<PanelLeft size={17} aria-hidden="true" />
-					</button>
-					<nav class="crumbs" aria-label="Você está em">
 						{project && (
 							<>
-								<Link href="/projetos">Projetos</Link>
-								<ChevronRight size={14} aria-hidden="true" />
+								<Link
+									href="/projetos"
+									className="text-muted-foreground transition-colors hover:text-foreground"
+								>
+									Projetos
+								</Link>
+								<span aria-hidden="true" className="text-muted-foreground/50">
+									/
+								</span>
 							</>
 						)}
-						<b>{title}</b>
+						<span className="truncate font-medium">{title}</span>
 					</nav>
-					<NotificationBell
-						items={notices}
-						projects={projects}
-						hrefOf={({ comment: { id } }) => withParams(url, { c: id })}
-						onReadAll={readAll}
-					/>
+					<div className="ml-auto">
+						<NotificationBell
+							items={notices}
+							projects={projects}
+							hrefOf={({ comment: { id } }) => withParams(url, { c: id })}
+							onReadAll={readAll}
+						/>
+					</div>
 				</header>
-				<div class="page" key={url.pathname}>
-					<header class="heading">
-						<div class="title">
-							<h1>{title}</h1>
+
+				<motion.div
+					key={url.pathname}
+					initial={{ opacity: 0, y: 6 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={{ duration: 0.35, ease: SMOOTH }}
+					className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 py-7 md:px-8 md:py-9"
+				>
+					<div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+						<div className="flex min-w-0 flex-col gap-2">
+							<h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] wrap-anywhere">
+								{title}
+							</h1>
 							{!isMissing && (
-								<p>
+								<p className="text-[15px] text-muted-foreground">
 									{project ? (
 										<a
 											href={reviewLink(project)}
 											target="_blank"
 											rel="noreferrer"
+											className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
 										>
-											{hostOf(project)}{" "}
-											<ArrowUpRight size={14} aria-hidden="true" />
+											{hostOf(project)}
+											<ArrowUpRightIcon
+												aria-hidden="true"
+												className="size-3.5"
+											/>
 										</a>
 									) : isProjects ? (
 										"Cada site em revisão e o link para mandar ao cliente."
@@ -273,50 +250,52 @@ export function Panel({ me, onLeave }: Props) {
 							)}
 						</div>
 						{project && (
-							<div class="actions">
-								<button
-									type="button"
-									class="button"
-									onClick={() => setDialog("edit")}
-								>
-									<Pencil size={15} aria-hidden="true" /> Editar
-								</button>
+							<div className="flex gap-2">
+								<Button variant="outline" onClick={() => setDialog("edit")}>
+									<PencilIcon data-icon="inline-start" />
+									Editar
+								</Button>
 								<CopyButton
 									text={reviewLink(project)}
 									label="Copiar link de revisão"
-									class="button primary"
+									variant="default"
 								/>
 							</div>
 						)}
 						{isProjects && projects.length > 0 && (
-							<div class="actions">
-								<button
-									type="button"
-									class="button primary"
-									onClick={() => setDialog("add")}
-								>
-									<Plus size={16} aria-hidden="true" /> Novo projeto
-								</button>
-							</div>
+							<Button onClick={() => setDialog("add")}>
+								<PlusIcon data-icon="inline-start" />
+								Novo projeto
+							</Button>
 						)}
-					</header>
-					<Presence>
+					</div>
+
+					<AnimatePresence initial={false}>
 						{project && !project.connectedAt && (
-							<div key="install" class="collapse">
-								<div>
-									<Install />
-								</div>
-							</div>
+							<motion.div
+								exit={{ opacity: 0, height: 0, marginBottom: -32 }}
+								transition={{ duration: 0.4, ease: SMOOTH }}
+								className="overflow-hidden"
+							>
+								<Install />
+							</motion.div>
 						)}
-					</Presence>
+					</AnimatePresence>
+
 					{isMissing ? (
-						<div class="blank">
-							<b>Nada neste endereço</b>
-							<p>Confira o link ou escolha um site no menu.</p>
-							<Link class="button" href="/projetos">
-								Ver projetos
-							</Link>
-						</div>
+						<Empty className="rounded-2xl border border-dashed py-16">
+							<EmptyHeader>
+								<EmptyTitle>Nada neste endereço</EmptyTitle>
+								<EmptyDescription>
+									Confira o link ou escolha um site no menu.
+								</EmptyDescription>
+							</EmptyHeader>
+							<EmptyContent>
+								<Button variant="outline" asChild>
+									<Link href="/projetos">Ver projetos</Link>
+								</Button>
+							</EmptyContent>
+						</Empty>
 					) : isProjects || projects.length === 0 ? (
 						<Projects overview={overview} onAdd={() => setDialog("add")} />
 					) : (
@@ -326,53 +305,63 @@ export function Panel({ me, onLeave }: Props) {
 							unread={new Set(unread.map((notice) => notice.comment.id))}
 						/>
 					)}
-				</div>
-			</main>
+				</motion.div>
+			</SidebarInset>
 
-			<Presence>
-				{comment && commentProject && (
-					<Modal
-						key={comment.id}
-						class="sheet"
-						label={`Comentário ${comment.number}`}
-						onClose={closeComment}
-					>
-						<Sheet
-							comment={comment}
-							project={commentProject}
-							talk={talk}
-							onClose={closeComment}
-						/>
-					</Modal>
-				)}
-			</Presence>
-			<Presence>
-				{dialog === "menu" && (
-					<Modal key="menu" class="drawer" label="Menu" onClose={closeDialog}>
-						{sidebar(closeDialog)}
-					</Modal>
-				)}
-			</Presence>
-			<Presence>
-				{(dialog === "add" || (dialog === "edit" && project)) && (
-					<Modal
-						key={dialog}
-						class="box"
-						label={dialog === "add" ? "Novo projeto" : "Editar projeto"}
-						onClose={closeDialog}
-					>
-						<ProjectForm
-							project={dialog === "edit" ? project : undefined}
-							onSave={dialog === "edit" ? edit : add}
-							onRenew={renew}
-							onClose={closeDialog}
-						/>
-					</Modal>
-				)}
-			</Presence>
-			<Toasts />
-			<Tips />
-		</div>
+			<CommentSheet
+				opened={comment && commentProject ? { comment, project: commentProject } : null}
+				onReply={reply}
+				onResolve={resolve}
+				onClose={closeComment}
+			/>
+			<Dialog open={dialog === "add"} onOpenChange={(open) => !open && closeDialog()}>
+				<DialogContent className="sm:max-w-md">
+					<ProjectForm onSave={add} />
+				</DialogContent>
+			</Dialog>
+			{project && (
+				<Dialog open={dialog === "edit"} onOpenChange={(open) => !open && closeDialog()}>
+					<DialogContent className="sm:max-w-md">
+						<ProjectForm project={project} onSave={edit} onRenew={renew} />
+					</DialogContent>
+				</Dialog>
+			)}
+		</Frame>
+	);
+}
+
+type FrameProps = {
+	isMenuOpen: boolean;
+	onMenu: (open: boolean) => void;
+	children: ReactNode;
+};
+
+function Frame({ isMenuOpen, onMenu, children }: FrameProps) {
+	return (
+		<MotionConfig reducedMotion="user">
+			<TooltipProvider>
+				<SidebarProvider open={isMenuOpen} onOpenChange={onMenu}>
+					{children}
+				</SidebarProvider>
+				<Toaster duration={6000} containerAriaLabel="Avisos" />
+			</TooltipProvider>
+		</MotionConfig>
+	);
+}
+
+/** O desenho da tela enquanto os dados chegam. Só aparece se demorar. */
+function Loading() {
+	return (
+		<output
+			aria-label="Carregando"
+			className="mx-auto flex max-w-5xl animate-in flex-col gap-4 px-6 py-24 delay-300 duration-300 fill-mode-backwards fade-in"
+		>
+			<Skeleton className="h-9 w-64" />
+			<Skeleton className="mt-4 mb-6 h-2.5" />
+			{[0, 1, 2, 3, 4].map((index) => (
+				<Skeleton key={index} className="h-13" />
+			))}
+		</output>
 	);
 }
 
@@ -399,10 +388,9 @@ function useArrivals(overview: Overview | null, notices: Notification[], openId:
 		if (document.visibilityState === "hidden") alertOutside(text, message.text, open);
 		else if (comment.id !== openId || arrived.length > 1) {
 			// Com uma conversa aberta o resto da tela não recebe clique: o sininho guarda o aviso.
-			toast({
-				text,
-				detail: message.text,
-				...(openId ? {} : { action: "Abrir", onAction: open }),
+			toast(text, {
+				description: message.text,
+				...(openId ? {} : { action: { label: "Abrir", onClick: open } }),
 			});
 		}
 	}, [overview, notices, openId]);

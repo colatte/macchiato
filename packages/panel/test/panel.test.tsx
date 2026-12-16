@@ -1,5 +1,5 @@
-import { render } from "preact";
-import { act } from "preact/test-utils";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { api, whenExpired } from "../src/api.ts";
@@ -7,29 +7,17 @@ import { Panel } from "../src/panel.tsx";
 import type { Overview } from "../src/types.ts";
 import { comment, ME, overview } from "./fixtures.ts";
 
-let root: HTMLElement;
 let server: Overview;
 let changed: () => void;
+let user: ReturnType<typeof userEvent.setup>;
 
-const get = <T extends HTMLElement>(selector: string) => {
-	const element = root.querySelector<T>(selector);
-	if (!element) throw new Error(`não achei ${selector}`);
-	return element;
-};
-/** Faz e espera as respostas do servidor de mentira chegarem à tela. */
-const settle = (change: () => void) =>
-	act(async () => {
-		change();
-		await new Promise((done) => setTimeout(done));
-	});
-const click = (selector: string) => settle(() => get(selector).click());
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const rows = () =>
-	[...root.querySelectorAll(".slot:not([data-leaving]) > .collapse .row-text b")].map(
-		(title) => title.textContent,
-	);
+	[...document.querySelectorAll('[data-slot="row-title"]')].map((title) => title.textContent);
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 /** Outra pessoa mexeu: o servidor avisa e o painel busca de novo. */
 const arrive = (next: Overview) =>
-	settle(() => {
+	act(async () => {
 		server = next;
 		changed();
 	});
@@ -37,13 +25,14 @@ const arrive = (next: Overview) =>
 async function open(path: string, first: Overview) {
 	history.replaceState(null, "", path);
 	server = first;
-	await settle(() => render(<Panel me={ME} onLeave={() => {}} />, root));
+	const view = render(<Panel me={ME} onLeave={() => {}} />);
+	await screen.findByText("Macchiato");
+	return view;
 }
 
 beforeEach(() => {
 	localStorage.clear();
-	root = document.createElement("div");
-	document.body.append(root);
+	user = userEvent.setup();
 	vi.spyOn(api, "overview").mockImplementation(async () => server);
 	vi.spyOn(api, "watch").mockImplementation((onChange) => {
 		changed = onChange;
@@ -61,8 +50,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	act(() => render(null, root));
-	root.remove();
 	vi.restoreAllMocks();
 });
 
@@ -75,65 +62,84 @@ const two = () =>
 test("a caixa junta todos os sites, e a página do projeto mostra só os dele", async () => {
 	await open("/", two());
 	expect(rows()).toEqual(["Muda o preço", "Troca a foto"]);
-	await click('.nav[href="/projetos/padaria"]');
-	expect(get("h1").textContent).toBe("Padaria");
-	expect(rows()).toEqual(["Troca a foto"]);
+	await user.click(screen.getByRole("link", { name: "Padaria, 1 em aberto" }));
+	expect(heading()).toBe("Padaria");
+	await waitFor(() => expect(rows()).toEqual(["Troca a foto"]));
 });
 
 test("abrir a conversa marca só ela como lida", async () => {
 	await open("/", two());
 	expect(document.title).toBe("(2) Macchiato");
-	await click('.row[href="/?c=b"]');
-	// A marca sai depois que a conversa aparece, e volta noutra resposta.
-	await settle(() => {});
+	await user.click(screen.getByRole("link", { name: /Muda o preço/ }));
+	await waitFor(() => expect(document.title).toBe("(1) Macchiato"));
 	expect(api.markSeen).toHaveBeenCalledExactlyOnceWith("2026-01-01T02:00:00.000Z", "b");
-	expect(document.title).toBe("(1) Macchiato");
 });
 
 test("marcar todas como lidas zera o sininho", async () => {
 	await open("/", two());
-	await click(".notices .text-button");
+	await user.click(button("Notificações: 2 não lidas"));
+	await user.click(await screen.findByRole("menuitem", { name: "Marcar todas como lidas" }));
 	expect(api.markSeen).toHaveBeenCalledExactlyOnceWith("2026-01-01T02:00:00.000Z");
-	expect(root.querySelector(".bell-count")).toBeNull();
+	await user.keyboard("{Escape}");
+	expect(await screen.findByRole("button", { name: "Notificações" })).toBeTruthy();
+});
+
+test("notificação abre a conversa e fecha a lista", async () => {
+	await open("/projetos", two());
+	await user.click(button("Notificações: 2 não lidas"));
+	await user.click(await screen.findByRole("menuitem", { name: /Bia comentou em/ }));
+	expect(location.search).toBe("?c=b");
+	await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+	expect(await screen.findByRole("dialog", { name: "Início" })).toBeTruthy();
 });
 
 test("resolver fecha a conversa e tira da lista; Desfazer traz de volta", async () => {
 	await open("/?c=a", two());
-	await click(".sheet .resolve");
-	expect(location.search).toBe("");
-	expect(rows()).toEqual(["Muda o preço"]);
-	await click(".toast .button");
+	await user.click(button("Resolver"));
+	await waitFor(() => expect(location.search).toBe(""));
+	await waitFor(() => expect(rows()).toEqual(["Muda o preço"]));
+	await user.click(await screen.findByRole("button", { name: "Desfazer" }));
 	expect(api.resolve).toHaveBeenLastCalledWith("padaria", "a", false);
-	expect(rows()).toEqual(["Muda o preço", "Troca a foto"]);
+	await waitFor(() => expect(rows()).toEqual(["Muda o preço", "Troca a foto"]));
+});
+
+test("mudança que não foi salva avisa e deixa a conversa aberta", async () => {
+	await open("/?c=a", two());
+	vi.mocked(api.resolve).mockRejectedValue(new Error("sem conexão"));
+	await user.click(button("Resolver"));
+	expect((await screen.findByRole("alert")).textContent).toContain("A mudança não foi salva");
+	expect(location.search).toBe("?c=a");
 });
 
 test("mensagem nova avisa na hora; a que já estava e a minha, não", async () => {
 	const first = two();
 	await open("/", first);
-	expect(root.querySelector(".toast")).toBeNull();
+	expect(screen.queryByText(/comentou em|respondeu em/)).toBeNull();
 
 	const mine = comment("a", "padaria", 1, "Ana: Troca a foto", "Victor: Já troco");
 	await arrive({ ...first, comments: [mine, ...first.comments.slice(1)] });
-	expect(root.querySelector(".toast")).toBeNull();
+	expect(screen.queryByText(/comentou em|respondeu em/)).toBeNull();
 
 	const later = comment("c", "padaria", 3, "Ana: E o telefone");
 	await arrive({ ...first, comments: [...first.comments, later] });
-	expect(get(".toast p").textContent).toBe("Ana comentou em PadariaE o telefone");
-	await click(".toast .button");
+	expect(await screen.findByText("Ana comentou em Padaria")).toBeTruthy();
+	await user.click(button("Abrir"));
 	expect(location.search).toBe("?c=c");
 });
 
 test("o menu recolhe no botão e no atalho, e continua assim ao voltar", async () => {
-	await open("/", two());
-	const isCollapsed = () => get(".side").dataset.collapsed === "true";
-	await click(".top .icon");
+	const isCollapsed = () =>
+		document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-state") === "collapsed";
+	const view = await open("/", two());
+	expect(isCollapsed()).toBe(false);
+	const [trigger] = screen.getAllByRole("button", { name: "Abrir ou recolher o menu" });
+	if (!trigger) throw new Error("faltou o botão do menu");
+	await user.click(trigger);
 	expect(isCollapsed()).toBe(true);
-	act(() => render(null, root));
+	view.unmount();
 	await open("/", two());
 	expect(isCollapsed()).toBe(true);
-	await act(
-		async () => void dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true })),
-	);
+	await user.keyboard("{Control>}b{/Control}");
 	expect(isCollapsed()).toBe(false);
 });
 
@@ -143,10 +149,12 @@ test("projeto sem comentário mostra como instalar até o site responder", async
 	if (!padaria || !oficina) throw new Error("faltou projeto");
 	const pending = { ...first, projects: [{ ...padaria, connectedAt: null }, oficina] };
 	await open("/projetos/padaria", { ...pending, comments: [] });
-	expect(get(".install code").textContent).toBeTruthy();
-	expect(get(".snippet code").textContent).toContain("/__macchiato/widget.js");
+	const install = screen.getByRole("region", { name: "Instalar no site" });
+	expect(install.textContent).toContain("/__macchiato/widget.js");
 	await arrive({ ...first, comments: [] });
-	expect(root.querySelector(".slot:not([data-leaving]) > .collapse .install")).toBeNull();
+	await waitFor(() =>
+		expect(screen.queryByRole("region", { name: "Instalar no site" })).toBeNull(),
+	);
 });
 
 test("resposta atrasada não apaga o comentário que chegou depois dela", async () => {
@@ -154,41 +162,38 @@ test("resposta atrasada não apaga o comentário que chegou depois dela", async 
 	await open("/", first);
 	const answers: ((value: Overview) => void)[] = [];
 	vi.mocked(api.overview).mockImplementation(() => new Promise((done) => answers.push(done)));
-	await settle(() => {
+	act(() => {
 		changed();
 		changed();
 	});
-	await settle(() => answers[1]?.(two()));
+	await act(async () => answers[1]?.(two()));
 	expect(rows()).toHaveLength(2);
-	await settle(() => answers[0]?.(first));
+	await act(async () => answers[0]?.(first));
 	expect(rows()).toHaveLength(2);
 });
 
 test("sessão vencida volta para o login, e a resposta começada espera", async () => {
 	const onExpired = vi.fn();
 	whenExpired(onExpired);
-	await open("/?c=a", two());
-	const field = () => get<HTMLTextAreaElement>(".sheet textarea");
-	await settle(() => {
-		field().value = "Já troco a foto.";
-		field().dispatchEvent(new Event("input", { bubbles: true }));
-	});
+	const view = await open("/?c=a", two());
+	const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: /resposta/ });
+	await user.type(field(), "Já troco a foto.");
 	const refuse = vi.spyOn(globalThis, "fetch");
 	refuse.mockResolvedValue(new Response("401", { status: 401 }));
-	await click(".sheet .primary");
-	expect(onExpired).toHaveBeenCalledOnce();
+	await user.click(button("Responder"));
+	await waitFor(() => expect(onExpired).toHaveBeenCalledOnce());
 
-	await settle(() => render(null, root));
+	view.unmount();
 	await open("/?c=a", two());
 	expect(field().value).toBe("Já troco a foto.");
 });
 
 test("endereço que não existe diz isso, em vez de mostrar a caixa de entrada", async () => {
 	for (const path of ["/projetos/apagado", "/outra"]) {
-		await open(path, two());
-		expect(get("h1").textContent).toBe("Página não encontrada");
+		const view = await open(path, two());
+		expect(heading()).toBe("Página não encontrada");
 		expect(rows()).toEqual([]);
-		await settle(() => render(null, root));
+		view.unmount();
 	}
 });
 
@@ -202,10 +207,29 @@ test("gerar novo link pede confirmação e troca o link da tela", async () => {
 		server = { ...first, projects: [renewed, ...others] };
 		return renewed;
 	});
-	await click(".actions .button");
-	await click(".renew .button");
+	await user.click(button("Editar"));
+	await user.click(await screen.findByRole("button", { name: "Gerar novo link" }));
+	const confirm = within(await screen.findByRole("alertdialog"));
 	expect(renew).not.toHaveBeenCalled();
-	await click(".renew .danger");
+	await user.click(confirm.getByRole("button", { name: "Trocar agora" }));
 	expect(renew).toHaveBeenCalledExactlyOnceWith("padaria");
-	expect(get<HTMLAnchorElement>(".title a").href).toContain("revisao=chave-nova");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	const link = screen.getByRole<HTMLAnchorElement>("link", { name: "padaria.com.br" });
+	expect(link.href).toContain("revisao=chave-nova");
+});
+
+test("o tema se troca só com o teclado, e o menu continua aberto", async () => {
+	document.documentElement.dataset.theme = "light";
+	await open("/", two());
+	button("Victor: tema e sair").focus();
+	await user.keyboard("{Enter}");
+	await screen.findByRole("menu");
+	for (let step = 0; step < 4; step++) {
+		if (document.activeElement?.getAttribute("aria-label") === "Escuro") break;
+		await user.keyboard("{ArrowDown}");
+	}
+	await user.keyboard("{Enter}");
+	expect(document.documentElement.dataset.theme).toBe("dark");
+	expect(document.cookie).toContain("macchiato-tema=dark");
+	expect(screen.getByRole("menu")).toBeTruthy();
 });

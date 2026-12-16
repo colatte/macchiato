@@ -1,12 +1,11 @@
-/* Peças do widget e do painel: cores, botões, campo e conversa. */
+/* Peças do widget: cores, botões, campo e conversa. */
 
 /* Antes de tudo: zera o que o site passaria para dentro do widget, inclusive a fonte. */
 :host {
 	all: initial;
 }
 
-:host,
-:root {
+:host {
 	/* Preto, branco e cinza. O âmbar é só para o que pede atenção, e só como fundo: em linha fina
 	   ele some no branco. */
 	--ink: #111;
@@ -143,10 +142,6 @@ svg {
 	background: none;
 	box-shadow: none;
 	color: var(--muted);
-}
-
-.button.danger {
-	color: var(--red);
 }
 
 .button.resolve svg {
@@ -527,8 +522,7 @@ svg {
 
 /* No dedo a área de toque cresce para 44px; o desenho quase não muda. */
 @media (max-width: 640px), (pointer: coarse) {
-	:host,
-	:root {
+	:host {
 		font-size: 15px;
 	}
 	/* Abaixo de 16px o iPhone amplia a página ao focar o campo. */

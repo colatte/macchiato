@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Overview, Session } from "@repo/panel/types";
@@ -34,13 +35,14 @@ const details = z.object({
 		.transform((url) => new URL(url).origin),
 });
 
-const page = (scheme: string) => `<!doctype html>
-<html lang="pt-BR">
+const page = (theme: string, nonce: string) => `<!doctype html>
+<html lang="pt-BR" data-theme="${theme}">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="robots" content="noindex" />
-		<meta name="color-scheme" content="${scheme}" />
+		<meta name="color-scheme" content="${theme === "system" ? "light dark" : theme}" />
+		<meta name="style-nonce" nonce="${nonce}" />
 		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
 		<title>Macchiato</title>
@@ -48,7 +50,9 @@ const page = (scheme: string) => `<!doctype html>
 		<link rel="stylesheet" href="/panel.css" />
 		<script src="/panel.js" type="module"></script>
 	</head>
-	<body></body>
+	<body>
+		<div id="root"></div>
+	</body>
 </html>
 `;
 
@@ -68,9 +72,9 @@ const tokenOf = (request: IncomingMessage) =>
 	new RegExp(`(?:^|; )${COOKIE}=([\\w-]+)`).exec(request.headers.cookie ?? "")?.[1] ?? "";
 
 /** O tema escolhido no painel, já na página: se viesse pelo script, ela piscaria clara ao abrir. */
-const schemeOf = (request: IncomingMessage) =>
+const themeOf = (request: IncomingMessage) =>
 	/(?:^|; )macchiato-tema=(light|dark)(?:;|$)/.exec(request.headers.cookie ?? "")?.[1] ??
-	"light dark";
+	"system";
 
 /** O servidor principal: o painel, a conta e, para os sites dos clientes, a revisão. */
 export function createPanel({
@@ -191,11 +195,13 @@ export function createPanel({
 			return sendAsset(request, response, "text/css; charset=utf-8", style());
 		}
 		if (pathname === "/icon.svg") return send(response, 200, "image/svg+xml", ICON);
+		// O Radix cria um <style> para travar a rolagem atrás de uma janela; o nonce libera só ele.
+		const nonce = randomBytes(16).toString("base64");
 		response.setHeader(
 			"content-security-policy",
-			"default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+			`default-src 'self'; style-src 'self' 'nonce-${nonce}'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`,
 		);
 		response.setHeader("referrer-policy", "no-referrer");
-		send(response, 200, "text/html; charset=utf-8", page(schemeOf(request)));
+		send(response, 200, "text/html; charset=utf-8", page(themeOf(request), nonce));
 	});
 }
