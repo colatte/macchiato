@@ -18,7 +18,7 @@ import { RISE } from "./motion.ts";
 import { Initials } from "./person.tsx";
 import { Link } from "./route.tsx";
 import { StageTag } from "./stage.tsx";
-import type { Overview } from "./types.ts";
+import type { Overview, Project } from "./types.ts";
 
 type Props = { overview: Overview; onAdd: () => void };
 
@@ -93,11 +93,13 @@ export function Projects({ overview, onAdd }: Props) {
 						</p>
 						<div className="mt-auto flex items-center gap-1 border-t pt-4">
 							<p className="mr-auto text-xs text-muted-foreground">
-								{!project.connectedAt
-									? "Falta instalar no site"
-									: last
-										? `Último movimento ${timeAgo(lastActivity(last))}`
-										: "Nenhum comentário ainda"}
+								{overview.unreadable.includes(project.id)
+									? "Comentários ilegíveis"
+									: !project.connectedAt
+										? "Falta instalar no site"
+										: last
+											? `Último movimento ${timeAgo(lastActivity(last))}`
+											: "Nenhum comentário ainda"}
 							</p>
 							<CopyButton
 								text={reviewLink(project)}
@@ -122,6 +124,29 @@ export function Projects({ overview, onAdd }: Props) {
 				);
 			})}
 		</motion.ul>
+	);
+}
+
+/** Arquivo de comentários que o servidor não leu: sem isto, pareceria que o cliente não escreveu. */
+export function Unreadable({ projects }: { projects: Project[] }) {
+	return (
+		<section
+			role="alert"
+			className="flex flex-col gap-2 rounded-2xl bg-note p-5 text-sm text-note-foreground md:p-6"
+		>
+			<h2 className="text-[15px] text-foreground">Comentários que não puderam ser lidos</h2>
+			<p>
+				O arquivo abaixo está estragado na pasta de dados do servidor. Nada foi apagado:
+				conserte ou restaure o arquivo, e os comentários voltam.
+			</p>
+			<ul className="flex flex-col gap-1">
+				{projects.map(({ id, name }) => (
+					<li key={id} className="wrap-anywhere">
+						{name}: <code className="font-mono text-[0.92em]">comments/{id}.json</code>
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }
 
@@ -153,6 +178,14 @@ export function Install() {
 					responder. Quem entra sem o link não vê nada.
 				</li>
 			</ol>
+			<p>
+				Se o site usa uma política de segurança de conteúdo (CSP), libere{" "}
+				<code className="font-mono text-[0.92em]">{location.origin}</code> em{" "}
+				<code className="font-mono text-[0.92em]">script-src</code>,{" "}
+				<code className="font-mono text-[0.92em]">connect-src</code> e{" "}
+				<code className="font-mono text-[0.92em]">font-src</code>. Sem isso o navegador
+				bloqueia a revisão.
+			</p>
 		</section>
 	);
 }

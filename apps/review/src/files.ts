@@ -1,8 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export function readJson<T>(file: string, empty: T): T {
-	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : empty;
+import type { z } from "zod";
+
+/** Arquivo estragado é erro, nunca vazio: a gravação seguinte apagaria o que ainda dá para salvar. */
+export function readJson<T>(file: string, schema: z.ZodType<T>, empty: T): T {
+	if (!existsSync(file)) return empty;
+	try {
+		return schema.parse(JSON.parse(readFileSync(file, "utf8")));
+	} catch (cause) {
+		throw new Error(`Arquivo de dados ilegível: ${file}`, { cause });
+	}
 }
 
 export function writeJson(file: string, value: unknown) {

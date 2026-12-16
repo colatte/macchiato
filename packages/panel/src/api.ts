@@ -54,6 +54,9 @@ export const api = {
 		call<Seen>("seen", "POST", { until, commentId }),
 	resolve: (projectId: string, id: string, resolved: boolean) =>
 		call<Comment>(commentPath(projectId, id), "PATCH", { resolved }),
+	removeProject: (id: string) => call<{ id: string }>(`projects/${id}`, "DELETE"),
+	removeComment: (projectId: string, id: string) =>
+		call<{ id: string }>(commentPath(projectId, id), "DELETE"),
 	watch(onChange: () => void) {
 		const events = new EventSource("/api/events");
 		events.addEventListener("message", onChange);

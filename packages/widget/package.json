@@ -8,6 +8,7 @@
 		"./limits": "./src/limits.ts",
 		"./in-order": "./src/in-order.ts",
 		"./memory": "./src/memory.ts",
+		"./page": "./src/page.ts",
 		"./build": "./build.ts",
 		"./paths": "./paths.ts",
 		"./ui/*": "./src/ui/*"

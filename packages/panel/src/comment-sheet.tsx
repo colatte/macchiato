@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, Trash2Icon } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/sheet";
 
 import { reviewLink, rowId, stageOf } from "./comments.ts";
+import { Confirm } from "./confirm.tsx";
 import { Messages, Reply } from "./conversation.tsx";
 import { DeviceIcon } from "./device-icon.tsx";
 import { RISE } from "./motion.ts";
@@ -26,6 +27,7 @@ type Props = {
 	opened: Opened | null;
 	onReply: (comment: ProjectComment, text: string) => Promise<void>;
 	onResolve: (comment: ProjectComment, resolved: boolean) => Promise<void>;
+	onRemove: (comment: ProjectComment) => Promise<void>;
 	onClose: () => void;
 };
 
@@ -66,16 +68,37 @@ function Content({
 	project,
 	onReply,
 	onResolve,
+	onRemove,
 }: Opened & Omit<Props, "opened" | "onClose">) {
 	const { anchor, device } = comment;
 	const point = anchor.text || anchor.label || anchor.heading;
 	return (
 		<>
 			<SheetHeader className="gap-3 border-b p-4 pr-14 md:px-6 md:pt-5">
-				<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+				<div className="flex flex-wrap items-center gap-2 pr-11 text-sm text-muted-foreground md:pr-16">
 					<span className="tabular-nums">#{comment.number}</span>
 					<span>{project.name}</span>
 					<StageTag stage={stageOf(comment)} />
+					<Confirm
+						title={`Excluir o comentário ${comment.number}?`}
+						text="A conversa inteira é apagada, aqui e no site do cliente. Não dá para desfazer."
+						keep="Manter"
+						action="Excluir de vez"
+						Icon={Trash2Icon}
+						failure="Não foi possível excluir. Confira a conexão e tente de novo."
+						onConfirm={() => onRemove(comment)}
+					>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label="Excluir comentário"
+							title="Excluir comentário"
+							// Ao lado do Fechar, que a folha também prende no canto.
+							className="absolute top-3 right-11 touch:top-1.5 touch:right-13"
+						>
+							<Trash2Icon />
+						</Button>
+					</Confirm>
 				</div>
 				<SheetTitle className="text-xl leading-tight tracking-[-0.02em]">
 					{comment.pageTitle || comment.page}

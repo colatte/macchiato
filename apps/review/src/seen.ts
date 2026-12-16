@@ -1,10 +1,13 @@
 import type { Seen } from "@repo/panel/types";
+import { z } from "zod";
 
 import { readJson, writeJson } from "./files.ts";
 
+const saved = z.looseObject({ all: z.string(), comments: z.record(z.string(), z.string()) });
+
 /** Até onde a dona da conta já leu: no geral e em cada conversa. */
 export function openSeen(file: string) {
-	let seen = readJson<Seen>(file, { all: "", comments: {} });
+	let seen = readJson<Seen>(file, saved, { all: "", comments: {} });
 	const listeners = new Set<() => void>();
 
 	return {

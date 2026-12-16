@@ -1,18 +1,21 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
+import { z } from "zod";
+
 import { readJson, writeJson } from "./files.ts";
 
 const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 
-type Saved = {
-	name: string;
-	salt: string;
-	hash: string;
+const saved = z.looseObject({
+	name: z.string(),
+	salt: z.string(),
+	hash: z.string(),
 	/** Só o resumo de cada sessão: quem ler o arquivo não entra com ele. */
-	sessions: { hash: string; expiresAt: number }[];
-};
+	sessions: z.array(z.looseObject({ hash: z.string(), expiresAt: z.number() })),
+});
+type Saved = z.infer<typeof saved>;
 
 const derive = promisify<string, string, number, Buffer>(scrypt);
 const hashPassword = (password: string, salt: string) =>
@@ -28,7 +31,7 @@ function isSame(given: string, expected: string) {
  * só quem tem acesso a ele cria a senha. Para trocar uma senha perdida, apague o arquivo.
  */
 export function openAccount(file: string) {
-	let account = readJson<Saved | null>(file, null);
+	let account = readJson<Saved | null>(file, saved, null);
 	const code = randomBytes(9).toString("base64url");
 
 	/** Grava antes de valer, como nos comentários. */

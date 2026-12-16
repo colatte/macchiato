@@ -1,5 +1,5 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -414,4 +414,113 @@ test("link trocado encerra a conexão de quem já estava com a página aberta", 
 	await call(`${path}/key`, "POST", {}, { cookie });
 	await ended;
 	expect(isOpen).toBe(false);
+});
+
+test("endereço que leva para fora do site não vira comentário", async () => {
+	const { review } = await withProject();
+	for (const page of ["//outro.com/x", "/\\outro.com", "//", "https://outro.com"]) {
+		expect((await call(review, "POST", { ...comment, page })).status, page).toBe(400);
+	}
+	const page = "/contato.html?p=1#/mapa";
+	expect((await call(review, "POST", { ...comment, page })).status).toBe(200);
+});
+
+test("resposta do cliente reabre a conversa resolvida; a do painel, não", async () => {
+	const { cookie, project, review } = await withProject();
+	const created: Comment = await (await call(review, "POST", comment)).json();
+	const path = `/api/projects/${project.id}/comments/${created.id}`;
+	await call(path, "PATCH", { resolved: true }, { cookie });
+	const answered = await call(`${path}/replies`, "POST", { text: "Feito." }, { cookie });
+	expect((await answered.json()).resolvedAt).not.toBeNull();
+	const reply = { author: "Samira", text: "Ainda não." };
+	const reopened = await call(`${review}/${created.id}/replies`, "POST", reply);
+	expect((await reopened.json()).resolvedAt).toBeNull();
+});
+
+test("só o painel exclui comentário, e o número dos outros não se repete", async () => {
+	const { cookie, project, review } = await withProject();
+	const add = async (): Promise<Comment> => (await call(review, "POST", comment)).json();
+	const [first] = [await add(), await add()];
+	const path = `/api/projects/${project.id}/comments/${first.id}`;
+	expect((await call(`${review}/${first.id}`, "DELETE")).status).toBe(404);
+	expect((await call(path, "DELETE")).status).toBe(401);
+	const from = "https://outro.com";
+	expect((await call(path, "DELETE", undefined, { cookie, from })).status).toBe(403);
+	expect((await call(path, "DELETE", undefined, { cookie })).status).toBe(200);
+	expect((await call(path, "DELETE", undefined, { cookie })).status).toBe(404);
+	expect((await add()).number).toBe(3);
+	const left: Comment[] = await (await call(review)).json();
+	expect(left.map(({ number }) => number)).toEqual([2, 3]);
+});
+
+test("excluir o projeto apaga o arquivo, e um envio a caminho não o traz de volta", async () => {
+	const { cookie, project, overview, review } = await withProject();
+	await call(review, "POST", comment);
+	const file = join(folder, "comments", `${project.id}.json`);
+	expect(existsSync(file)).toBe(true);
+
+	const body = JSON.stringify(comment);
+	const late = request(`${origin}${review}`, { method: "POST" });
+	const status = new Promise((done) => late.on("response", (found) => done(found.statusCode)));
+	late.write(body.slice(0, 10));
+	await new Promise((done) => setTimeout(done, 50));
+	const path = `/api/projects/${project.id}`;
+	expect((await call(path, "DELETE")).status).toBe(401);
+	expect((await call(path, "DELETE", undefined, { cookie })).status).toBe(200);
+	late.end(body.slice(10));
+
+	expect(await status).toBe(404);
+	expect(existsSync(file)).toBe(false);
+	expect((await call(review)).status).toBe(404);
+	expect(await overview()).toMatchObject({ projects: [], comments: [] });
+});
+
+test("arquivo estragado não esconde os outros projetos, não é sobrescrito e volta se consertado", async () => {
+	const { cookie, project, overview, review } = await withProject();
+	const details = { name: "Outro", url: "https://outro.com" };
+	const other: Project = await (await call("/api/projects", "POST", details, { cookie })).json();
+	await call(review, "POST", comment);
+	await call(`/__macchiato/api/${other.key}/comments`, "POST", comment);
+	const file = join(folder, "comments", `${project.id}.json`);
+	const good = readFileSync(file, "utf8");
+	const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+	for (const bad of ["{", '[{"id":"x"}]']) {
+		writeFileSync(file, bad);
+		server.removeAllListeners("request");
+		server.on("request", open());
+		const found = await overview();
+		expect(found.unreadable).toEqual([project.id]);
+		expect(found.comments.map(({ projectId }) => projectId)).toEqual([other.id]);
+		expect((await call(review, "POST", comment)).status).toBe(500);
+		expect(readFileSync(file, "utf8")).toBe(bad);
+	}
+	writeFileSync(file, good);
+	expect(await overview()).toMatchObject({ unreadable: [], comments: [{}, {}] });
+	quiet.mockRestore();
+});
+
+test("rajada de mudanças avisa na hora e depois no máximo uma vez por segundo", async () => {
+	const { cookie, review } = await withProject();
+	const events = await call("/api/events", "GET", undefined, { cookie });
+	let heard = "";
+	const reading = (async () => {
+		for await (const chunk of events.body ?? []) heard += Buffer.from(chunk).toString();
+	})().catch(() => {});
+	const count = () => heard.split("data: changed").length - 1;
+	await call(review, "POST", comment);
+	await vi.waitFor(() => expect(count()).toBe(1), { timeout: 500 });
+	for (let turn = 0; turn < 8; turn++) await call(review, "POST", comment);
+	expect(count()).toBe(1);
+	// A última mudança da rajada nunca fica sem aviso.
+	await vi.waitFor(() => expect(count()).toBe(2), { timeout: 2000 });
+	server.closeAllConnections();
+	await reading;
+});
+
+test("lista grande viaja comprimida", async () => {
+	const { cookie, review } = await withProject();
+	for (let turn = 0; turn < 5; turn++) await call(review, "POST", comment);
+	const response = await call("/api/overview", "GET", undefined, { cookie });
+	expect(response.headers.get("content-encoding")).toBe("gzip");
+	expect((await response.json()).comments).toHaveLength(5);
 });

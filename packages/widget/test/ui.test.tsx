@@ -425,3 +425,35 @@ test("projeto cheio não se confunde com conversa cheia", async () => {
 	const { add } = createApi("http://x/", "chave");
 	await expect(add({} as NewComment)).rejects.toThrow("limite de comentários");
 });
+
+test("comentário com endereço de fora abre aqui mesmo, sem levar a pessoa embora", async () => {
+	const assign = vi.spyOn(location, "assign").mockImplementation(() => {});
+	const planted = { ...comment(1), page: "//outro.com/x", pageTitle: "Contato" };
+	await open({}, [planted, { ...comment(2), page: "/contato.html" }]);
+	await openThread(0);
+	expect(assign).not.toHaveBeenCalled();
+	expect(get(".messages, .answer")).toBeTruthy();
+	await click(".summary", 1);
+	expect(assign).toHaveBeenCalledExactlyOnceWith("/contato.html");
+});
+
+test("conversa excluída no painel fecha aqui, e a barra volta", async () => {
+	let warn = () => {};
+	let comments = [comment(1), comment(2)];
+	await open({
+		list: async () => comments,
+		watch: (onChange) => {
+			warn = onChange;
+			return () => {};
+		},
+	});
+	await withPointAt(100);
+	await click('[aria-label^="Comentário 1:"]');
+	expect(root.querySelector('[role="dialog"]')).toBeTruthy();
+	narrow.matches = true;
+	await act(() => narrow.listeners.forEach((listener) => listener()));
+	comments = [comment(2)];
+	await act(async () => warn());
+	expect(root.querySelector('[role="dialog"]')).toBeNull();
+	expect(get(".dock .main").textContent).toContain("Comentar");
+});

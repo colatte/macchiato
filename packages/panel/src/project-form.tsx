@@ -1,16 +1,6 @@
-import { CheckIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
-import { useRef, useState, type SubmitEvent } from "react";
+import { CheckIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
+import { useRef, useState, type ReactNode, type SubmitEvent } from "react";
 
-import {
-	AlertDialog,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
 	DialogClose,
@@ -24,17 +14,19 @@ import { Input } from "@/components/ui/input";
 
 import { ApiError, type Details } from "./api.ts";
 import { BusyButton } from "./busy-button.tsx";
+import { Confirm } from "./confirm.tsx";
 import type { Project } from "./types.ts";
 
 type Props = {
 	project?: Project;
 	onSave: (details: Details) => Promise<void>;
 	onRenew?: () => Promise<void>;
+	onRemove?: () => Promise<void>;
 };
 
 const withProtocol = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 
-export function ProjectForm({ project, onSave, onRenew }: Props) {
+export function ProjectForm({ project, onSave, onRenew, onRemove }: Props) {
 	const [failure, setFailure] = useState<"address" | "connection" | null>(null);
 	const address = useRef<HTMLInputElement>(null);
 	const [sending, setSending] = useState(false);
@@ -107,6 +99,7 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 				)}
 			</Field>
 			{onRenew && <RenewLink onRenew={onRenew} />}
+			{project && onRemove && <RemoveProject name={project.name} onRemove={onRemove} />}
 			{failure === "connection" && (
 				<FieldError>Não foi possível salvar. Confira a conexão e tente de novo.</FieldError>
 			)}
@@ -126,69 +119,58 @@ export function ProjectForm({ project, onSave, onRenew }: Props) {
 
 /** Para quando o link caiu na mão errada. Pede confirmação: o cliente certo também perde o acesso. */
 function RenewLink({ onRenew }: { onRenew: () => Promise<void> }) {
-	const [isOpen, setIsOpen] = useState(false);
-	const [step, setStep] = useState<"asking" | "sending" | "failed">("asking");
+	return (
+		<Serious title="Link de revisão" text="Se ele caiu na mão errada, troque por um novo.">
+			<Confirm
+				title="Trocar o link de revisão?"
+				text="O link atual para de funcionar na hora, para todos. Os comentários ficam."
+				keep="Manter o atual"
+				action="Trocar agora"
+				Icon={RefreshCwIcon}
+				failure="Não foi possível trocar. Confira a conexão e tente de novo."
+				onConfirm={onRenew}
+			>
+				<Button type="button" variant="outline" size="sm">
+					Gerar novo link
+				</Button>
+			</Confirm>
+		</Serious>
+	);
+}
 
-	function renew() {
-		if (step === "sending") return;
-		setStep("sending");
-		onRenew().catch(() => setStep("failed"));
-	}
+function RemoveProject({ name, onRemove }: { name: string; onRemove: () => Promise<void> }) {
+	return (
+		<Serious title="Excluir projeto" text="Apaga também todos os comentários dele.">
+			<Confirm
+				title={`Excluir ${name}?`}
+				text="O projeto e todos os comentários são apagados do servidor, e o link de revisão para de funcionar. Não dá para desfazer."
+				keep="Manter o projeto"
+				action="Excluir de vez"
+				Icon={Trash2Icon}
+				failure="Não foi possível excluir. Confira a conexão e tente de novo."
+				onConfirm={onRemove}
+			>
+				<Button type="button" variant="outline" size="sm">
+					Excluir
+				</Button>
+			</Confirm>
+		</Serious>
+	);
+}
 
+type SeriousProps = { title: string; text: string; children: ReactNode };
+
+function Serious({ title, text, children }: SeriousProps) {
 	return (
 		<section
-			aria-label="Link de revisão"
+			aria-label={title}
 			className="flex items-center justify-between gap-4 rounded-xl bg-muted p-3 pl-4"
 		>
 			<div className="flex flex-col gap-0.5">
-				<p className="text-sm font-medium">Link de revisão</p>
-				<p className="text-[13px] text-muted-foreground">
-					Se ele caiu na mão errada, troque por um novo.
-				</p>
+				<p className="text-sm font-medium">{title}</p>
+				<p className="text-[13px] text-muted-foreground">{text}</p>
 			</div>
-			<AlertDialog
-				open={isOpen}
-				onOpenChange={(open) => {
-					// O pedido já foi: fechar agora daria a entender que o link foi mantido.
-					if (step === "sending") return;
-					setIsOpen(open);
-					setStep("asking");
-				}}
-			>
-				<AlertDialogTrigger asChild>
-					<Button type="button" variant="outline" size="sm">
-						Gerar novo link
-					</Button>
-				</AlertDialogTrigger>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Trocar o link de revisão?</AlertDialogTitle>
-						<AlertDialogDescription>
-							O link atual para de funcionar na hora, para todos. Os comentários
-							ficam.
-						</AlertDialogDescription>
-						{step === "failed" && (
-							<p role="alert" className="text-sm text-destructive">
-								Não foi possível trocar. Confira a conexão e tente de novo.
-							</p>
-						)}
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={step === "sending"}>
-							Manter o atual
-						</AlertDialogCancel>
-						<BusyButton
-							type="button"
-							variant="destructive"
-							busy={step === "sending"}
-							Icon={RefreshCwIcon}
-							onClick={renew}
-						>
-							Trocar agora
-						</BusyButton>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			{children}
 		</section>
 	);
 }

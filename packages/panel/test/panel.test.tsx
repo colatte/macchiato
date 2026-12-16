@@ -376,3 +376,44 @@ test("o título da aba diz em que tela a pessoa está", async () => {
 	await user.click(screen.getByRole("link", { name: "Caixa de entrada" }));
 	expect(document.title).toBe("Caixa de entrada · Macchiato");
 });
+
+test("excluir comentário pede confirmação, some da tela e fecha a conversa", async () => {
+	const first = two();
+	await open("/?c=a", first);
+	const remove = vi.spyOn(api, "removeComment").mockRejectedValueOnce(new Error("sem conexão"));
+	await user.click(button("Excluir comentário"));
+	expect(remove).not.toHaveBeenCalled();
+	await user.click(button("Excluir de vez"));
+	expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível excluir");
+	remove.mockResolvedValue({ id: "a" });
+	await user.click(button("Excluir de vez"));
+	expect(remove).toHaveBeenLastCalledWith("padaria", "a");
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(location.search).toBe("");
+	expect(rows()).toEqual(["Muda o preço"]);
+});
+
+test("excluir projeto leva os comentários dele e volta para a lista de projetos", async () => {
+	await open("/projetos/padaria", two());
+	const remove = vi.spyOn(api, "removeProject").mockResolvedValue({ id: "padaria" });
+	await user.click(button("Editar"));
+	await user.click(await screen.findByRole("button", { name: "Excluir" }));
+	expect(remove).not.toHaveBeenCalled();
+	await user.click(button("Excluir de vez"));
+	expect(remove).toHaveBeenCalledExactlyOnceWith("padaria");
+	await waitFor(() => expect(heading()).toBe("Projetos"));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(screen.queryByRole("link", { name: /Padaria/ })).toBeNull();
+	await user.click(screen.getByRole("link", { name: /^Caixa de entrada/ }));
+	await waitFor(() => expect(rows()).toEqual(["Muda o preço"]));
+});
+
+test("arquivo estragado aparece como aviso no projeto dele, e os outros seguem", async () => {
+	const all = { ...overview(comment("b", "oficina", 2, "Bia: Oi")), unreadable: ["padaria"] };
+	const view = await open("/", all);
+	expect(screen.getByRole("alert").textContent).toContain("comments/padaria.json");
+	expect(rows()).toEqual(["Oi"]);
+	view.unmount();
+	await open("/projetos/oficina", all);
+	expect(screen.queryByRole("alert")).toBeNull();
+});

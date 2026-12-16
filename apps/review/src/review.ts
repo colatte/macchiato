@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { LIMITS } from "@repo/widget/limits";
+import { staysOnSite } from "@repo/widget/page";
 import { z } from "zod";
 
 import { sendAsset } from "./asset.ts";
@@ -27,7 +28,7 @@ const newMessage = z.object({
 });
 
 const newComment = newMessage.extend({
-	page: line(LIMITS.page).startsWith("/"),
+	page: line(LIMITS.page).refine(staysOnSite),
 	pageTitle: line(LIMITS.pageTitle),
 	anchor: z.object({
 		tag: line(LIMITS.tag),

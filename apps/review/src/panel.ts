@@ -171,7 +171,11 @@ export function createPanel({
 		else if (route === "PATCH projects :id" && id)
 			sendJson(response, projects.edit(id, await readBody(request, details)));
 		else if (route === "POST projects :id key" && id) sendJson(response, projects.renewKey(id));
-		else if (route === "POST projects :id comments :comment replies" && id && commentId) {
+		else if (route === "DELETE projects :id" && id) {
+			sendJson(response, projects.remove(id) && { id });
+		} else if (route === "DELETE projects :id comments :comment" && id && commentId) {
+			sendJson(response, projects.commentsOf(id)?.remove(commentId) && { id: commentId });
+		} else if (route === "POST projects :id comments :comment replies" && id && commentId) {
 			const { text } = await readBody(request, reply);
 			sendJson(
 				response,

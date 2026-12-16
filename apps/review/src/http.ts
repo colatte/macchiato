@@ -1,9 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { gzip } from "node:zlib";
 
 import type { z } from "zod";
 
 const BODY_LIMIT = 64 * 1024;
 const HEARTBEAT = 25_000;
+// Cada aviso faz a tela buscar tudo de novo: numa rajada, um por segundo basta.
+const PAUSE = 1000;
+const WORTH_ZIPPING = 2048;
 
 export class HttpError extends Error {
 	readonly status: number;
@@ -48,17 +52,38 @@ export function send(
 
 export function sendJson(response: ServerResponse, body: unknown) {
 	if (!body) throw new HttpError(404);
-	send(response, 200, "application/json; charset=utf-8", JSON.stringify(body));
+	const type = "application/json; charset=utf-8";
+	const json = JSON.stringify(body);
+	const accepts = /\bgzip\b/.test(String(response.req.headers["accept-encoding"]));
+	if (!accepts || json.length < WORTH_ZIPPING) return send(response, 200, type, json);
+	gzip(json, (error, zipped) => {
+		if (error) return send(response, 200, type, json);
+		response.setHeader("content-encoding", "gzip");
+		response.setHeader("vary", "accept-encoding");
+		send(response, 200, type, zipped);
+	});
 }
 
 /** Avisa a cada mudança. O sinal periódico impede que um proxy derrube a conexão parada. */
 export function stream(response: ServerResponse, subscribe: (listener: () => void) => () => void) {
 	response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
 	response.write(": oi\n\n");
-	const unsubscribe = subscribe(() => response.write("data: changed\n\n"));
+	let last = 0;
+	let waiting: ReturnType<typeof setTimeout> | undefined;
+	const unsubscribe = subscribe(() => {
+		waiting ??= setTimeout(
+			() => {
+				waiting = undefined;
+				last = Date.now();
+				response.write("data: changed\n\n");
+			},
+			Math.max(0, last + PAUSE - Date.now()),
+		);
+	});
 	const beat = setInterval(() => response.write(": oi\n\n"), HEARTBEAT);
 	response.on("close", () => {
 		clearInterval(beat);
+		clearTimeout(waiting);
 		unsubscribe();
 	});
 }

@@ -1,4 +1,5 @@
 import type { Point } from "./place.ts";
+import { addStyle } from "./style.ts";
 
 const EVENTS = [
 	"pointerdown",
@@ -30,10 +31,10 @@ export function startPlacing({ host, onHover, onPlace, onCancel }: Options) {
 	let ghostsComing = false;
 	let start: Point | null = null;
 
-	const style = document.createElement("style");
-	style.textContent =
-		"*{cursor:crosshair!important}iframe,:disabled{pointer-events:none!important}";
-	document.head.append(style);
+	const removeStyle = addStyle(
+		document,
+		"*{cursor:crosshair!important}iframe,:disabled{pointer-events:none!important}",
+	);
 
 	function release() {
 		for (const type of EVENTS) window.removeEventListener(type, onEvent, true);
@@ -111,7 +112,7 @@ export function startPlacing({ host, onHover, onPlace, onCancel }: Options) {
 
 	return () => {
 		active = false;
-		style.remove();
+		removeStyle();
 		onHover(null);
 		window.removeEventListener("pointermove", onMove, true);
 		window.removeEventListener("pointercancel", onPointerCancel, true);

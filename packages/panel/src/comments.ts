@@ -1,3 +1,4 @@
+import { staysOnSite } from "@repo/widget/page";
 import type { Comment } from "@repo/widget/types";
 
 import type { Project, ProjectComment } from "./types.ts";
@@ -39,12 +40,12 @@ function originOf({ url }: Project): string {
 }
 
 export function reviewLink(project: Project, comment?: Comment): string {
-	const link = new URL(comment?.page ?? "/", originOf(project));
 	// Página guardada como "//outro.com" não pode levar a chave para outro endereço.
-	const safe = link.origin === originOf(project) ? link : new URL("/", originOf(project));
-	safe.searchParams.set("revisao", project.key);
-	if (comment) safe.searchParams.set("comentario", comment.id);
-	return safe.href;
+	const page = comment && staysOnSite(comment.page) ? comment.page : "/";
+	const link = new URL(page, originOf(project));
+	link.searchParams.set("revisao", project.key);
+	if (comment) link.searchParams.set("comentario", comment.id);
+	return link.href;
 }
 
 export const hostOf = ({ url }: Project) => new URL(url).host;

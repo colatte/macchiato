@@ -34,7 +34,7 @@ test("o link abre a página do comentário, sem nunca levar a chave para outro s
 	expect(reviewLink(site, { ...one, page: "/cardapio?dia=2" })).toBe(
 		"https://padaria.com.br/cardapio?dia=2&revisao=chave-padaria&comentario=a",
 	);
-	for (const page of ["//outro.com/x", "https://outro.com/", "/\\outro.com"]) {
+	for (const page of ["//outro.com/x", "https://outro.com/", "/\\outro.com", "//"]) {
 		expect(reviewLink(site, { ...one, page })).toBe(
 			"https://padaria.com.br/?revisao=chave-padaria&comentario=a",
 		);

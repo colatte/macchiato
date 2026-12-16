@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-// Fora do build.ts para o servidor achar os arquivos sem carregar o esbuild.
+// Fora do build.ts para o servidor achar os arquivos sem carregar o Vite.
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export const scriptFile = at("./dist/panel.js");

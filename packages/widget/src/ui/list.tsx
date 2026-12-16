@@ -2,6 +2,7 @@ import { ChevronDown, MessageCirclePlus, MessagesSquare, X } from "lucide-preact
 import type { RefObject } from "preact";
 import { useState } from "preact/hooks";
 
+import { pageKey } from "../page.ts";
 import type { Spot } from "../tracker.ts";
 import type { Comment } from "../types.ts";
 import { Card } from "./card.tsx";
@@ -42,8 +43,9 @@ export function List({
 	const shown = comments.filter(
 		(one) => Boolean(one.resolvedAt) === resolved || one.id === openId,
 	);
-	const here = shown.filter((comment) => comment.page === page);
-	const elsewhere = shown.filter((comment) => comment.page !== page);
+	const isHere = (comment: Comment) => pageKey(comment.page) === page;
+	const here = shown.filter(isHere);
+	const elsewhere = shown.filter((comment) => !isHere(comment));
 	const count = (done: boolean) =>
 		comments.filter((one) => Boolean(one.resolvedAt) === done).length;
 	// Sem nada nesta página, o que interessa está nas outras.
@@ -56,14 +58,14 @@ export function List({
 					comment={comment}
 					index={index}
 					open={comment.id === openId}
-					status={comment.page === page ? spots.get(comment.id)?.status : undefined}
+					status={isHere(comment) ? spots.get(comment.id)?.status : undefined}
 					talk={talk}
 					onToggle={() => onToggle(comment)}
 				/>
 			</div>
 		</div>
 	);
-	const pages = [...new Set(elsewhere.map((comment) => comment.page))];
+	const pages = [...new Set(elsewhere.map((comment) => pageKey(comment.page)))];
 
 	return (
 		<aside
@@ -124,7 +126,7 @@ export function List({
 							<div>
 								{pages.map((path) => {
 									const group = elsewhere.filter(
-										(comment) => comment.page === path,
+										(comment) => pageKey(comment.page) === path,
 									);
 									return (
 										<section key={path}>

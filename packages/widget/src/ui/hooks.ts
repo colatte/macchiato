@@ -1,5 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 
+import { addressOf, pageKey } from "../page.ts";
+
 export function useMedia(query: string): boolean {
 	const [matches, setMatches] = useState(() => matchMedia(query).matches);
 	useEffect(() => {
@@ -34,10 +36,9 @@ export function useKeyboardInset(host: HTMLElement) {
 	}, [host]);
 }
 
-const currentPage = () =>
-	location.pathname.replace(/\/index\.html$|\.html$/, "").replace(/(.)\/$/, "$1") || "/";
+const currentPage = () => pageKey(addressOf(new URL(location.href)));
 
-/** Caminho da página, inclusive em site que troca de página sem recarregar. */
+/** A página atual, para comparar com a de cada comentário, inclusive em site que troca de página sem recarregar. */
 export function usePage(): string {
 	const [page, setPage] = useState(currentPage);
 	useEffect(() => {

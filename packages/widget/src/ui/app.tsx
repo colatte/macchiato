@@ -5,6 +5,7 @@ import type { Api } from "../api.ts";
 import { LIMITS } from "../limits.ts";
 import { inOrder } from "../in-order.ts";
 import { recall, remember } from "../memory.ts";
+import { addressOf, pageKey, staysOnSite } from "../page.ts";
 import { anchorAt, elementAt, pointOf, type Point } from "../place.ts";
 import { startPlacing } from "../placing.ts";
 import { createTracker, type Spot, type Tracker } from "../tracker.ts";
@@ -77,7 +78,7 @@ export function App({ api, host, initial }: Props) {
 		() =>
 			comments.filter(
 				(comment) =>
-					comment.page === page &&
+					pageKey(comment.page) === page &&
 					(!comment.resolvedAt || comment.id === openId || comment.id === waiting),
 			),
 		[comments, page, openId, waiting],
@@ -223,7 +224,8 @@ export function App({ api, host, initial }: Props) {
 	function openThread(comment: Comment) {
 		if (keepDraft()) return;
 		setFailure(null);
-		if (comment.page !== page) {
+		// Endereço que leva para fora não é seguido: a conversa abre aqui mesmo, sem pin.
+		if (pageKey(comment.page) !== page && staysOnSite(comment.page)) {
 			remember("sessionStorage", "open", comment.id);
 			location.assign(comment.page);
 			return;
@@ -259,11 +261,17 @@ export function App({ api, host, initial }: Props) {
 
 	// Veio da lista de outra página: abre a conversa quando os pins já têm lugar.
 	useEffect(() => {
-		const comment = waiting && comments.find((one) => one.id === waiting && one.page === page);
+		const comment =
+			waiting && comments.find((one) => one.id === waiting && pageKey(one.page) === page);
 		if (!comment || !spots.has(comment.id)) return;
 		remember("sessionStorage", "open", "");
 		openThread(comment);
 	});
+
+	// Excluída no painel com a conversa aberta aqui: fecha, em vez de segurar a tela num vazio.
+	useEffect(() => {
+		if (openId && !openComment) close();
+	}, [openId, openComment, close]);
 
 	function saveName(next: string) {
 		setName(next);
@@ -277,7 +285,7 @@ export function App({ api, host, initial }: Props) {
 		if (!draft) return;
 		const created = await api.add({
 			...message,
-			page,
+			page: addressOf(new URL(location.href)),
 			pageTitle: document.title.slice(0, LIMITS.pageTitle),
 			anchor: draft.anchor,
 			device: {

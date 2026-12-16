@@ -56,5 +56,6 @@ export const comment = (
 export const overview = (...comments: ProjectComment[]): Overview => ({
 	projects: [project("padaria", "Padaria"), project("oficina", "Oficina")],
 	comments,
+	unreadable: [],
 	seen: { all: "", comments: {} },
 });

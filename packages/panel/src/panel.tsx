@@ -30,13 +30,18 @@ import { Loading } from "./loading.tsx";
 import { SMOOTH } from "./motion.ts";
 import { alertOutside, notificationsOf, type Notification } from "./notifications.ts";
 import { ProjectForm } from "./project-form.tsx";
-import { Install, Projects } from "./projects.tsx";
+import { Install, Projects, Unreadable } from "./projects.tsx";
 import { Link, navigate, useRoute, withParams } from "./route.tsx";
 import { useTitle } from "./title.ts";
 import { Retry, Trouble } from "./trouble.tsx";
 import type { Overview, ProjectComment } from "./types.ts";
 
-const NOTHING_YET: Overview = { projects: [], comments: [], seen: { all: "", comments: {} } };
+const NOTHING_YET: Overview = {
+	projects: [],
+	comments: [],
+	unreadable: [],
+	seen: { all: "", comments: {} },
+};
 
 type Props = { me: string; onLeave: () => void };
 
@@ -79,6 +84,9 @@ export function Panel({ me, onLeave }: Props) {
 	const { projects, comments } = overview ?? NOTHING_YET;
 	const projectId = /^\/projetos\/([\w-]+)$/.exec(url.pathname)?.[1];
 	const project = projects.find(({ id }) => id === projectId);
+	const damaged = projects.filter(
+		({ id }) => overview?.unreadable.includes(id) && (!project || project.id === id),
+	);
 	const isProjects = url.pathname === "/projetos";
 	const isMissing = !project && !isProjects && url.pathname !== "/";
 	const title = isMissing
@@ -166,6 +174,31 @@ export function Panel({ me, onLeave }: Props) {
 		toast("Link novo criado", {
 			description: "O antigo parou de funcionar. Mande o novo ao cliente.",
 		});
+	}
+
+	async function removeComment({ projectId: site, id, number }: ProjectComment) {
+		await api.removeComment(site, id);
+		setOverview(
+			(now) => now && { ...now, comments: now.comments.filter((one) => one.id !== id) },
+		);
+		if (new URL(location.href).searchParams.get("c") === id) closeComment();
+		toast(`Comentário ${number} excluído`);
+	}
+
+	async function removeProject() {
+		if (!project) return;
+		await api.removeProject(project.id);
+		closeDialog();
+		navigate("/projetos");
+		setOverview(
+			(now) =>
+				now && {
+					...now,
+					projects: now.projects.filter(({ id }) => id !== project.id),
+					comments: now.comments.filter((one) => one.projectId !== project.id),
+				},
+		);
+		toast(`${project.name} excluído`);
 	}
 
 	function logout() {
@@ -322,6 +355,8 @@ export function Panel({ me, onLeave }: Props) {
 						)}
 					</AnimatePresence>
 
+					{!isMissing && damaged.length > 0 && <Unreadable projects={damaged} />}
+
 					{isMissing ? (
 						<Empty className="rounded-2xl border border-dashed py-16">
 							<EmptyHeader>
@@ -352,6 +387,7 @@ export function Panel({ me, onLeave }: Props) {
 				opened={comment && commentProject ? { comment, project: commentProject } : null}
 				onReply={reply}
 				onResolve={resolve}
+				onRemove={removeComment}
 				onClose={closeComment}
 			/>
 			<Dialog open={dialog === "add"} onOpenChange={dismissDialog}>
@@ -362,7 +398,12 @@ export function Panel({ me, onLeave }: Props) {
 			{project && (
 				<Dialog open={dialog === "edit"} onOpenChange={dismissDialog}>
 					<DialogContent className="sm:max-w-md">
-						<ProjectForm project={project} onSave={saving(edit)} onRenew={renew} />
+						<ProjectForm
+							project={project}
+							onSave={saving(edit)}
+							onRenew={renew}
+							onRemove={removeProject}
+						/>
 					</DialogContent>
 				</Dialog>
 			)}
