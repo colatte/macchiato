@@ -73,6 +73,8 @@ packages/
   Use chaves no corpo do efeito.
 - Versão de pacote publicada há menos de um dia não instala → é o `minimumReleaseAge`, em
   `pnpm-workspace.yaml`.
+- O `compose.yaml` não tem rótulo nem rede do Traefik → é o Dokploy que os acrescenta no deploy.
+  Não os escreva aqui.
 
 ## Decisões em aberto
 
@@ -84,5 +86,3 @@ packages/
       mão.
 - [ ] **Trabalho direto na `main`** — hoje todo commit vai direto e publica a imagem como `latest`.
       Seguir assim ou passar mudança maior por PR?
-- [ ] **Rota do Traefik** — o `compose.yaml` conta com ele, mas não tem rótulo nem rede. Falta dizer
-      de onde vem a rota no servidor.
